@@ -26,7 +26,7 @@
             <dl class="text-left text-sm space-y-2 mb-8">
                 @foreach($order->items as $item)
                 <div class="flex justify-between gap-4">
-                    <dt class="text-gray-300">{{ $item->quantity }} &times; {{ $item->product_name }} <span class="text-gray-500">&middot; {{ $item->options_label }}</span></dt>
+                    <dt class="text-gray-300">{{ $item->quantity }} &times; {{ $item->product_name }} @if($item->options_label)<span class="text-gray-500">&middot; {{ $item->options_label }}</span>@endif</dt>
                     <dd class="text-white font-semibold whitespace-nowrap">&#8369;{{ number_format($item->line_total, 2) }}</dd>
                 </div>
                 @endforeach

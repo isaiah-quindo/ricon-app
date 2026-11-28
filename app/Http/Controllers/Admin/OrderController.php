@@ -165,7 +165,7 @@ class OrderController extends Controller
 
             fputcsv($handle, [
                 'reference', 'status', 'full_name', 'email', 'mobile_number',
-                'product', 'color', 'size', 'quantity', 'unit_price', 'line_total',
+                'product', 'options', 'quantity', 'unit_price', 'line_total',
                 'shipping_area', 'shipping_fee', 'order_total', 'address', 'tracking_number', 'submitted_at',
             ]);
 
@@ -178,8 +178,7 @@ class OrderController extends Controller
                         $order->email,
                         $order->mobile_number,
                         $item->product_name,
-                        $item->color,
-                        $item->size,
+                        $item->options_label,
                         $item->quantity,
                         $item->unit_price,
                         $item->line_total,

@@ -66,7 +66,7 @@ $err = fn(string $field) => $errors->has($field) ? '!border-orange-500' : '';
                         </div>
                         <div class="flex-1 min-w-0">
                             <p class="text-white text-sm font-bold truncate" x-text="line.name"></p>
-                            <p class="text-gray-400 text-xs" x-text="$store.cart.options(line) + ' · ' + $store.cart.peso(line.price) + ' each'"></p>
+                            <p class="text-gray-400 text-xs" x-text="[$store.cart.options(line), $store.cart.peso(line.price) + ' each'].filter(Boolean).join(' · ')"></p>
                         </div>
                         <div class="inline-flex items-center border border-gray-600 rounded-lg">
                             <button type="button" @click="$store.cart.setQty(line.id, line.qty - 1)" :disabled="line.qty <= 1"

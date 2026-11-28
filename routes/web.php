@@ -198,6 +198,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         ->except(['show', 'destroy'])
         ->names('products');
     Route::patch('/products/{product}/stock', [AdminProductController::class, 'updateStock'])->name('products.updateStock');
+    Route::patch('/products/{product}/variant-photos', [AdminProductController::class, 'updateVariantPhotos'])->name('products.updateVariantPhotos');
 
     // Shuttle service RSVPs
     Route::prefix('shuttle-rsvp')->name('shuttle-rsvps.')->group(function () {

@@ -17,16 +17,17 @@
 <div class="space-y-4">
     @forelse($products as $product)
     @php
-    $sizes = $product->sizes ?: [null];
-    $byColor = $product->variants->groupBy('product_color_id');
-    $inStock = $product->variants->sum('stock');
+    $grid = $product->stockGrid();
+    $rowsTitle = $product->options->take(max(1, $product->options->count() - 1))->pluck('name')->implode(' / ') ?: 'Item';
+    $thumb = $product->variants->map(fn($v) => $product->imageFor($v))->filter()->first();
+    $inStock = $product->variants->where('is_available', true)->sum('stock');
     $committed = $product->variants->sum(fn($v) => $sold[$v->id] ?? 0);
     @endphp
     <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4 border-b border-gray-100">
             <div class="flex items-center gap-4">
-                @if($img = $product->colors->first()?->front_url)
-                <img src="{{ $img }}" alt="" class="w-12 h-12 rounded-lg bg-gray-100 object-contain border border-gray-200">
+                @if($thumb)
+                <img src="{{ $thumb }}" alt="" class="w-12 h-12 rounded-lg bg-gray-100 object-contain border border-gray-200">
                 @endif
                 <div>
                     <div class="flex items-center gap-2">
@@ -58,24 +59,23 @@
             <table class="min-w-full text-sm">
                 <thead class="bg-gray-50">
                     <tr>
-                        <th class="px-5 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Color</th>
-                        @foreach($sizes as $size)
-                        <th class="px-4 py-2 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">{{ $size ?? 'One size' }}</th>
+                        <th class="px-5 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{{ $rowsTitle }}</th>
+                        @foreach($grid['columns'] as $column)
+                        <th class="px-4 py-2 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">{{ $column?->label ?? 'Stock' }}</th>
                         @endforeach
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
-                    @foreach($product->colors as $color)
-                    @php $variants = ($byColor[$color->id] ?? collect())->keyBy(fn($v) => $v->size ?? '_'); @endphp
+                    @foreach($grid['rows'] as $row)
                     <tr>
                         <td class="px-5 py-2.5 whitespace-nowrap">
-                            <span class="inline-block w-3 h-3 rounded-full border border-gray-300 align-middle mr-2" style="background: {{ $color->hex }}"></span>
-                            <span class="text-gray-800">{{ $color->label }}</span>
+                            @include('admin.products._row_label', ['values' => $row['values']])
                         </td>
-                        @foreach($sizes as $size)
-                        @php $v = $variants[$size ?? '_'] ?? null; @endphp
+                        @foreach($row['cells'] as $v)
                         <td class="px-4 py-2.5 text-center tabular-nums">
-                            @if($v)
+                            @if($v && ! $v->is_available)
+                            <span class="text-xs text-gray-400">Not sold</span>
+                            @elseif($v)
                             <span class="font-semibold {{ $v->stock === 0 ? 'text-red-600' : ($v->stock <= 5 ? 'text-amber-600' : 'text-gray-900') }}">{{ $v->stock }}</span>
                             @if($sold[$v->id] ?? 0)
                             <span class="text-xs text-gray-400">/ {{ $sold[$v->id] }} sold</span>

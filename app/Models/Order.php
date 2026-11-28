@@ -117,7 +117,7 @@ class Order extends Model
 
             if (! $variant || $variant->stock < $item->quantity) {
                 $left = $variant?->stock ?? 0;
-                $short[] = "{$item->product_name} ({$item->options_label}): only {$left} left";
+                $short[] = "{$item->description}: only {$left} left";
                 continue;
             }
 

@@ -21,7 +21,7 @@ class ShopController extends Controller
     public function index(): View
     {
         return view('shop.index', [
-            'products' => Product::active()->ordered()->with(['colors', 'variants'])->get(),
+            'products' => Product::active()->ordered()->with(['options.values', 'variants.values'])->get(),
             'catalog'  => Product::catalog(),
         ]);
     }
@@ -65,12 +65,12 @@ class ShopController extends Controller
             ->groupBy('variant_id')
             ->map(fn($lines) => $lines->sum('quantity'));
 
-        $variants = ProductVariant::with(['product', 'color'])
+        $variants = ProductVariant::with(['product.options.values', 'values'])
             ->whereIn('id', $quantities->keys())
             ->get()
             ->keyBy('id');
 
-        if ($variants->count() !== $quantities->count() || $variants->contains(fn($v) => ! $v->product->is_active)) {
+        if ($variants->count() !== $quantities->count() || $variants->contains(fn($v) => ! $v->product->is_active || ! $v->is_available)) {
             throw ValidationException::withMessages([
                 'items' => 'Some items in your cart are no longer available. Please review your cart and try again.',
             ]);
@@ -81,9 +81,9 @@ class ShopController extends Controller
         if ($short->isNotEmpty()) {
             throw ValidationException::withMessages([
                 'items' => $short->map(fn($qty, $id) => sprintf(
-                    '%s (%s): only %d left',
+                    '%s%s: only %d left',
                     $variants[$id]->product->name,
-                    $variants[$id]->label,
+                    $variants[$id]->label ? " ({$variants[$id]->label})" : '',
                     $variants[$id]->stock,
                 ))->values()->all(),
             ]);
@@ -120,8 +120,7 @@ class ShopController extends Controller
                 $order->items()->create([
                     'product_variant_id' => $variant->id,
                     'product_name'       => $variant->product->name,
-                    'color'              => $variant->color?->label,
-                    'size'               => $variant->size,
+                    'options'            => $variant->options,
                     'quantity'           => $qty,
                     'unit_price'         => $variant->product->price,
                     'line_total'         => $variant->product->price * $qty,

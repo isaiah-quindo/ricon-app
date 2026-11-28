@@ -14,14 +14,14 @@ class OrderItem extends Model
         'order_id',
         'product_variant_id',
         'product_name',
-        'color',
-        'size',
+        'options',
         'quantity',
         'unit_price',
         'line_total',
     ];
 
     protected $casts = [
+        'options'    => 'array',
         'quantity'   => 'integer',
         'unit_price' => 'decimal:2',
         'line_total' => 'decimal:2',
@@ -37,11 +37,15 @@ class OrderItem extends Model
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
     }
 
-    // e.g. "Khaki · Size L", or "One size"
+    // e.g. "Color: Khaki · Size: L", empty when the product had no options
     public function getOptionsLabelAttribute(): string
     {
-        $parts = array_filter([$this->color, $this->size ? "Size {$this->size}" : null]);
+        return ProductVariant::formatOptions($this->options);
+    }
 
-        return $parts ? implode(' · ', $parts) : 'One size';
+    // e.g. "Running in Constant Tee (Color: Khaki · Size: L)"
+    public function getDescriptionAttribute(): string
+    {
+        return $this->product_name . ($this->options_label ? " ({$this->options_label})" : '');
     }
 }

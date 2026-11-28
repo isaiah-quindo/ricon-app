@@ -104,7 +104,7 @@
             },
 
             options(line) {
-                return [line.color, line.size ? 'Size ' + line.size : null].filter(Boolean).join(' · ') || 'One size';
+                return line.label || '';
             },
 
             peso(amount) {

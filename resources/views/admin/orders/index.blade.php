@@ -153,7 +153,7 @@ $needsAction = ['payment_submitted' => 'to review', 'confirmed' => 'to ship'];
                         @foreach($order->items as $item)
                         <p class="text-xs text-gray-700 whitespace-nowrap">
                             <span class="font-semibold">{{ $item->quantity }}&times;</span> {{ $item->product_name }}
-                            <span class="text-gray-400">&middot; {{ $item->options_label }}</span>
+                            @if($item->options_label)<span class="text-gray-400">&middot; {{ $item->options_label }}</span>@endif
                         </p>
                         @endforeach
                     </td>

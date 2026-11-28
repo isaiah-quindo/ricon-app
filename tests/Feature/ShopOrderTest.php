@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
- * The launch catalog (trail cap + tee) is seeded by migration with zero stock.
+ * The launch catalog (trail cap + tee) is seeded by migration with zero stock:
+ * the cap has a Color option, the tee has Color and Size.
  */
 class ShopOrderTest extends TestCase
 {
@@ -33,20 +34,26 @@ class ShopOrderTest extends TestCase
         $this->admin = User::factory()->create(['role' => 'admin']);
     }
 
-    private function variant(string $slug, string $color, ?string $size = null): ProductVariant
+    // The variant made of exactly these option values, e.g. variant('trail-cap', 'Khaki')
+    private function variant(string $slug, ?string ...$labels): ProductVariant
     {
-        return ProductVariant::whereHas('product', fn($q) => $q->where('slug', $slug))
-            ->whereHas('color', fn($q) => $q->where('label', $color))
-            ->where('size', $size)
-            ->sole();
+        $labels = collect($labels)->filter()->sort()->values()->all();
+
+        return Product::firstWhere('slug', $slug)->variants()->with('values')->get()
+            ->sole(fn(ProductVariant $v) => $v->values->pluck('label')->sort()->values()->all() === $labels);
     }
 
-    private function stocked(string $slug, string $color, ?string $size = null, int $stock = 10): ProductVariant
+    private function stocked(string $slug, ?string $first = null, ?string $second = null, int $stock = 10): ProductVariant
     {
-        $variant = $this->variant($slug, $color, $size);
+        $variant = $this->variant($slug, $first, $second);
         $variant->update(['stock' => $stock]);
 
         return $variant;
+    }
+
+    private function productFields(array $overrides = []): array
+    {
+        return array_merge(['name' => 'Trail Tote', 'price' => 399, 'is_active' => '1'], $overrides);
     }
 
     private function checkout(array $items, array $overrides = [])
@@ -115,8 +122,8 @@ class ShopOrderTest extends TestCase
         Storage::disk('s3')->assertExists($order->payment_proof_path);
 
         $teeLine = $order->items->firstWhere('product_variant_id', $tee->id);
-        $this->assertSame('Black', $teeLine->color);
-        $this->assertSame('M', $teeLine->size);
+        $this->assertSame([['name' => 'Color', 'value' => 'Black'], ['name' => 'Size', 'value' => 'M']], $teeLine->options);
+        $this->assertSame('Color: Black · Size: M', $teeLine->options_label);
 
         $this->assertSame(2, $cap->fresh()->stock);
         $this->assertSame(3, $tee->fresh()->stock);
@@ -314,7 +321,7 @@ class ShopOrderTest extends TestCase
 
         $csv = $this->actingAs($this->admin)->get('/admin/orders/export')->streamedContent();
         $this->assertStringContainsString($order->reference, $csv);
-        $this->assertStringContainsString('"Running in Constant Tee",Black,XL', $csv);
+        $this->assertStringContainsString('"Running in Constant Tee","Color: Black · Size: XL"', $csv);
     }
 
     public function test_stock_edits_apply_as_a_change_so_concurrent_sales_are_kept(): void
@@ -335,47 +342,214 @@ class ShopOrderTest extends TestCase
         $this->assertSame(0, $sage->fresh()->stock);
     }
 
-    public function test_admin_creates_a_product_and_variants_follow_colors_and_sizes(): void
+    public function test_admin_creates_a_product_and_variants_follow_its_options(): void
     {
         $this->actingAs($this->admin)->get(route('admin.products.index'))->assertOk()->assertSee('Running in Constant Tee');
+        $this->actingAs($this->admin)->get(route('admin.products.create'))->assertOk()->assertSee('Custom Option');
 
-        $this->actingAs($this->admin)->post(route('admin.products.store'), [
-            'name'       => 'Trail Tote',
-            'price'      => 399,
+        $this->actingAs($this->admin)->post(route('admin.products.store'), $this->productFields([
             'specs_text' => "Fabric: Canvas\nnot a spec line",
-            'sizes_text' => '',
-            'is_active'  => '1',
-            'colors'     => [
-                'c0' => ['label' => 'Forest', 'hex' => '#1b4332', 'front_image' => UploadedFile::fake()->image('tote.png')],
+            'options'    => [
+                'o0' => ['name' => 'Color', 'display' => 'swatches', 'values' => [
+                    'v0' => ['label' => 'Forest', 'hex' => '#1b4332', 'front_image' => UploadedFile::fake()->image('tote.png')],
+                ]],
             ],
-        ])->assertRedirect();
+        ]))->assertRedirect();
 
         $tote = Product::firstWhere('slug', 'trail-tote');
         $this->assertSame(['Fabric' => 'Canvas'], $tote->specs);
-        $this->assertNull($tote->sizes);
         $this->assertCount(1, $tote->variants);
-        Storage::disk('s3')->assertExists($tote->colors->first()->image_front);
+        $forest = $tote->options->sole()->values->sole();
+        $this->assertSame('#1B4332', $forest->hex);
+        Storage::disk('s3')->assertExists($forest->image_front);
 
-        $color = $tote->colors->first();
-        $this->actingAs($this->admin)->put(route('admin.products.update', $tote), [
-            'name'       => 'Trail Tote',
-            'slug'       => 'trail-tote',
-            'price'      => 399,
-            'sizes_text' => 's, l',
-            'is_active'  => '1',
-            'colors'     => [
-                'c0' => ['id' => $color->id, 'label' => 'Forest', 'hex' => '#1B4332'],
-                'c1' => ['label' => 'Sand', 'hex' => '#c9b68a'],
+        $this->variant('trail-tote', 'Forest')->update(['stock' => 7]);
+
+        // Add a second color and a brand new Size option
+        $this->actingAs($this->admin)->put(route('admin.products.update', $tote), $this->productFields([
+            'slug'    => 'trail-tote',
+            'options' => [
+                'o0' => ['id' => $tote->options->sole()->id, 'name' => 'Color', 'display' => 'swatches', 'values' => [
+                    'v0' => ['id' => $forest->id, 'label' => 'Forest', 'hex' => '#1B4332'],
+                    'v1' => ['label' => 'Sand', 'hex' => '#c9b68a'],
+                ]],
+                'o1' => ['name' => 'Size', 'display' => 'buttons', 'values' => [
+                    'v0' => ['label' => 'S'],
+                    'v1' => ['label' => 'L'],
+                ]],
             ],
-        ])->assertSessionHasNoErrors();
+        ]))->assertSessionHasNoErrors();
 
         $tote->refresh();
-        $this->assertSame(['S', 'L'], $tote->sizes);
-        $this->assertCount(2, $tote->colors);
+        $this->assertSame(['Color', 'Size'], $tote->options->pluck('name')->all());
         $this->assertCount(4, $tote->variants);
-        $this->assertSame($color->image_front, $tote->colors->first()->image_front);
+        $this->assertSame($forest->image_front, $forest->fresh()->image_front);
 
-        $this->actingAs($this->admin)->get(route('admin.products.edit', $tote))->assertOk()->assertSee('Save Stock');
+        // Existing stock moves to the new option's first value instead of being lost
+        $this->assertSame(7, $this->variant('trail-tote', 'Forest', 'S')->stock);
+        $this->assertSame(0, $this->variant('trail-tote', 'Forest', 'L')->stock);
+
+        $this->actingAs($this->admin)->get(route('admin.products.edit', $tote))
+            ->assertOk()
+            ->assertSee('Save Stock')
+            ->assertSee('Photos per combination');
+    }
+
+    public function test_products_can_use_any_options_with_a_photo_per_combination(): void
+    {
+        $this->actingAs($this->admin)->post(route('admin.products.store'), $this->productFields([
+            'name'    => 'Sticker Sheet',
+            'price'   => 120,
+            'options' => [
+                'o0' => ['name' => 'Distance', 'display' => 'buttons', 'values' => [
+                    'v0' => ['label' => '100'], 'v1' => ['label' => '60K'], 'v2' => ['label' => '21K'], 'v3' => ['label' => '10K'],
+                ]],
+                'o1' => ['name' => 'Type', 'display' => 'buttons', 'values' => [
+                    'v0' => ['label' => 'A'], 'v1' => ['label' => 'B'],
+                ]],
+            ],
+        ]))->assertSessionHasNoErrors();
+
+        $sheet = Product::firstWhere('slug', 'sticker-sheet');
+        $this->assertCount(8, $sheet->variants);
+
+        $variant = $this->stocked('sticker-sheet', '60K', 'B', 3);
+        $this->actingAs($this->admin)->patch(route('admin.products.updateVariantPhotos', $sheet), [
+            'photos' => [$variant->id => UploadedFile::fake()->image('60k-b.png')],
+        ])->assertSessionHas('success');
+        Storage::disk('s3')->assertExists($variant->fresh()->image);
+
+        $this->get('/shop')->assertOk()->assertSee('Sticker Sheet')->assertSee('Distance')->assertSee(basename($variant->fresh()->image), false);
+
+        $this->checkout([['variant_id' => $variant->id, 'quantity' => 2]])->assertRedirect(route('shop.success'));
+
+        $line = Order::sole()->items->sole();
+        $this->assertSame('Distance: 60K · Type: B', $line->options_label);
+        $this->assertEquals(240, $line->line_total);
+        $this->assertSame(1, $variant->fresh()->stock);
+
+        $this->actingAs($this->admin)->patch(route('admin.products.updateVariantPhotos', $sheet), [
+            'remove' => [$variant->id => '1'],
+        ]);
+        $this->assertNull($variant->fresh()->image);
+    }
+
+    public function test_combinations_that_are_not_sold_can_be_switched_off(): void
+    {
+        $tee = Product::firstWhere('slug', 'running-in-constant-tee');
+        $off = $this->stocked('running-in-constant-tee', 'Black', 'XL', 5);
+        $on = $this->stocked('running-in-constant-tee', 'Black', 'M', 5);
+
+        $this->actingAs($this->admin)->get(route('admin.products.edit', $tee))->assertOk()->assertSee('Available');
+
+        $this->actingAs($this->admin)->patch(route('admin.products.updateStock', $tee), [
+            'original'  => [$off->id => 5, $on->id => 5],
+            'stock'     => [$off->id => 5, $on->id => 4],
+            'available' => [$off->id => '0', $on->id => '1'],
+        ])->assertSessionHas('success');
+
+        $this->assertFalse($off->fresh()->is_available);
+        $this->assertTrue($on->fresh()->is_available);
+        $this->assertSame(4, $on->fresh()->stock);
+
+        // Gone from the shop and the cart catalog, and refused even if posted directly
+        $this->assertArrayNotHasKey($off->id, Product::catalog());
+        $this->assertArrayHasKey($on->id, Product::catalog());
+        $this->get('/shop')->assertOk()->assertDontSee($off->id)->assertSee($on->id);
+        $this->actingAs($this->admin)->get(route('admin.products.index'))->assertSee('Not sold');
+
+        $this->checkout([['variant_id' => $off->id, 'quantity' => 1]])->assertSessionHasErrors('items');
+        $this->assertSame(0, Order::count());
+        $this->assertSame(5, $off->fresh()->stock);
+
+        // Editing the product's details keeps the switch
+        $tee->syncVariants();
+        $this->assertFalse($off->fresh()->is_available);
+
+        $this->actingAs($this->admin)->patch(route('admin.products.updateStock', $tee), [
+            'original' => [$off->id => 5], 'stock' => [$off->id => 5], 'available' => [$off->id => '1'],
+        ]);
+        $this->checkout([['variant_id' => $off->id, 'quantity' => 1]])->assertRedirect(route('shop.success'));
+    }
+
+    public function test_a_product_without_options_is_a_single_item(): void
+    {
+        $this->actingAs($this->admin)->post(route('admin.products.store'), $this->productFields([
+            'name'  => 'Ref Magnet',
+            'price' => 150,
+            'image'      => UploadedFile::fake()->image('magnet.png'),
+            'image_back' => UploadedFile::fake()->image('magnet-back.png'),
+        ]))->assertSessionHasNoErrors();
+
+        $magnet = Product::firstWhere('slug', 'ref-magnet');
+        Storage::disk('s3')->assertExists($magnet->image);
+        Storage::disk('s3')->assertExists($magnet->image_back);
+        $this->assertCount(0, $magnet->options);
+
+        $variant = $magnet->variants->sole();
+        $variant->update(['stock' => 2]);
+
+        $this->actingAs($this->admin)->get(route('admin.products.edit', $magnet))->assertOk()->assertSee('Save Stock');
+        $this->get('/shop')->assertOk()->assertSee('Ref Magnet')
+            ->assertSee(basename($magnet->image), false)
+            ->assertSee(basename($magnet->image_back), false);
+
+        // Saving details again keeps the photos unless one is removed
+        $this->actingAs($this->admin)->put(route('admin.products.update', $magnet), $this->productFields([
+            'name' => 'Ref Magnet', 'slug' => 'ref-magnet', 'price' => 150, 'remove_image_back' => '1',
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame($magnet->image, $magnet->fresh()->image);
+        $this->assertNull($magnet->fresh()->image_back);
+        $this->assertSame(2, $variant->fresh()->stock);
+
+        $this->checkout([['variant_id' => $variant->id, 'quantity' => 3]])->assertSessionHasErrors('items');
+        $this->checkout([['variant_id' => $variant->id, 'quantity' => 2]])->assertRedirect(route('shop.success'));
+
+        $order = Order::with('items')->sole();
+        $this->assertSame([], $order->items->sole()->options);
+        $this->assertSame('', $order->items->sole()->options_label);
+        $this->get(route('shop.success'))->assertOk()->assertSee('Ref Magnet');
+        $this->actingAs($this->admin)->get(route('admin.orders.show', $order))->assertOk()->assertSee('Ref Magnet');
+    }
+
+    public function test_removing_an_option_value_deletes_only_its_variants(): void
+    {
+        $tee = Product::firstWhere('slug', 'running-in-constant-tee');
+        $kept = $this->stocked('running-in-constant-tee', 'Black', 'M', 6);
+        $doomed = $this->stocked('running-in-constant-tee', 'Khaki', 'M', 4);
+
+        $options = $tee->options->load('values')->mapWithKeys(fn($o, $i) => ["o{$i}" => [
+            'id'      => $o->id,
+            'name'    => $o->name,
+            'display' => $o->display,
+            'values'  => $o->values->reject(fn($v) => $v->label === 'Khaki')->values()
+                ->mapWithKeys(fn($v, $j) => ["v{$j}" => ['id' => $v->id, 'label' => $v->label, 'hex' => $v->hex]])->all(),
+        ]])->all();
+
+        $this->actingAs($this->admin)->put(route('admin.products.update', $tee), $this->productFields([
+            'name' => $tee->name, 'slug' => $tee->slug, 'price' => 650, 'options' => $options,
+        ]))->assertSessionHasNoErrors();
+
+        $this->assertCount(8, $tee->fresh()->variants);
+        $this->assertSame(6, $kept->fresh()->stock);
+        $this->assertNull($doomed->fresh());
+    }
+
+    public function test_option_rules_are_enforced(): void
+    {
+        $post = fn(array $options) => $this->actingAs($this->admin)
+            ->post(route('admin.products.store'), $this->productFields(['options' => $options]));
+
+        // Same option twice, a repeated value, and a swatch without a color
+        $post([
+            'o0' => ['name' => 'Size', 'display' => 'buttons', 'values' => ['v0' => ['label' => 'S'], 'v1' => ['label' => 's']]],
+            'o1' => ['name' => 'size', 'display' => 'swatches', 'values' => ['v0' => ['label' => 'Red']]],
+        ])->assertSessionHasErrors('options');
+
+        $post(['o0' => ['name' => 'Size', 'display' => 'buttons', 'values' => []]])->assertSessionHasErrors('options.o0.values');
+        $post(['o0' => ['name' => '', 'display' => 'buttons', 'values' => ['v0' => ['label' => 'S']]]])->assertSessionHasErrors('options.o0.name');
+
+        $this->assertNull(Product::firstWhere('slug', 'trail-tote'));
     }
 
     public function test_non_admins_cannot_manage_orders_or_inventory(): void

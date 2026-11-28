@@ -3,23 +3,36 @@ $field = 'w-full rounded-lg border text-sm px-3.5 py-2.5 focus:outline-none focu
 $border = fn(string $name) => $errors->has($name) ? 'border-red-400' : 'border-gray-200';
 $label = 'block text-sm font-medium text-gray-700 mb-1.5';
 
-$existing = $product->colors?->keyBy('id') ?? collect();
-$colorRows = collect(old('colors', $product->colors?->map(fn($c) => [
-    'id' => $c->id, 'label' => $c->label, 'hex' => $c->hex,
-])->all() ?? []))->values()->map(fn($c, $i) => [
-    'key'   => 'c' . $i,
-    'id'    => $c['id'] ?? null,
-    'label' => $c['label'] ?? '',
-    'hex'   => $c['hex'] ?? '#888888',
-    'front' => isset($c['id']) ? $existing[$c['id']]?->front_url : null,
-    'back'  => isset($c['id']) ? $existing[$c['id']]?->back_url : null,
-]);
-if ($colorRows->isEmpty()) {
-    $colorRows = collect([['key' => 'c0', 'id' => null, 'label' => '', 'hex' => '#888888', 'front' => null, 'back' => null]]);
-}
+// Option rows for the editor. After a failed save the typed values come from old(),
+// and the photo previews are looked up again by id.
+$savedValues = $product->options?->flatMap->values->keyBy('id') ?? collect();
+$optionRows = collect(old('options', $product->options?->map(fn($o) => [
+    'id'      => $o->id,
+    'name'    => $o->name,
+    'display' => $o->display,
+    'values'  => $o->values->map(fn($v) => ['id' => $v->id, 'label' => $v->label, 'hex' => $v->hex])->all(),
+])->all() ?? []))->values()->map(function ($o, $i) use ($savedValues) {
+    $values = collect($o['values'] ?? [])->values()->map(fn($v, $j) => [
+        'key'   => 'v' . $j,
+        'id'    => $v['id'] ?? null,
+        'label' => $v['label'] ?? '',
+        'hex'   => $v['hex'] ?? '#888888',
+        'front' => isset($v['id']) ? $savedValues[$v['id']]?->front_url : null,
+        'back'  => isset($v['id']) ? $savedValues[$v['id']]?->back_url : null,
+    ]);
+
+    return [
+        'key'     => 'o' . $i,
+        'id'      => $o['id'] ?? null,
+        'name'    => $o['name'] ?? '',
+        'display' => $o['display'] ?? 'buttons',
+        'photos'  => $values->contains(fn($v) => $v['front'] || $v['back']),
+        'next'    => $values->count(),
+        'values'  => $values->all(),
+    ];
+});
 
 $specsText = old('specs_text', collect($product->specs ?? [])->map(fn($v, $k) => "{$k}: {$v}")->implode("\n"));
-$sizesText = old('sizes_text', implode(', ', $product->sizes ?? []));
 @endphp
 
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -83,9 +96,28 @@ $sizesText = old('sizes_text', implode(', ', $product->sizes ?? []));
     </div>
 
     <div>
-        <label for="sizes_text" class="{{ $label }}">Sizes</label>
-        <input type="text" id="sizes_text" name="sizes_text" value="{{ $sizesText }}" placeholder="S, M, L, XL" class="{{ $field }} {{ $border('sizes_text') }}">
-        <p class="text-xs text-gray-400 mt-1">Comma separated. Leave empty for one-size items. Removing a size deletes its stock.</p>
+        <p class="{{ $label }}">Product photos</p>
+        <div class="space-y-3">
+            @foreach(['image' => 'Photo', 'image_back' => 'Back photo (optional)'] as $name => $text)
+            @php $url = $name === 'image' ? $product->image_url : $product->image_back_url; @endphp
+            <div class="flex items-center gap-3">
+                @if($url)
+                <img src="{{ $url }}" alt="" class="w-14 h-14 rounded bg-gray-100 object-contain border border-gray-200">
+                @endif
+                <div class="flex-1">
+                    <label for="{{ $name }}" class="block text-xs font-medium text-gray-500 mb-1">{{ $text }} @if($url)<span class="text-gray-400">(upload to replace)</span>@endif</label>
+                    <input type="file" id="{{ $name }}" name="{{ $name }}" accept="image/png,image/jpeg,image/webp" class="text-xs text-gray-600">
+                    @if($url)
+                    <label class="flex items-center gap-1.5 text-xs text-gray-500 mt-1">
+                        <input type="checkbox" name="remove_{{ $name }}" value="1" class="rounded border-gray-300"> Remove
+                    </label>
+                    @endif
+                    @error($name) <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                </div>
+            </div>
+            @endforeach
+        </div>
+        <p class="text-xs text-gray-400 mt-2">All a single item needs. For products with options, these show when the picked options have no photos of their own. Square PNG works best.</p>
     </div>
 
     <div class="sm:col-span-2">
@@ -97,64 +129,163 @@ $sizesText = old('sizes_text', implode(', ', $product->sizes ?? []));
     </div>
 </div>
 
-{{-- Colors --}}
-<div class="mt-8" x-data="{ rows: @js($colorRows), next: {{ $colorRows->count() }} }">
-    <div class="flex items-center justify-between mb-3">
-        <div>
-            <h3 class="text-sm font-semibold text-gray-800">Colors &amp; Photos</h3>
-            <p class="text-xs text-gray-400">Each color gets its own stock per size. Removing a color deletes its stock. Photos: square PNG works best.</p>
+{{-- Options --}}
+<div class="mt-8" x-data="productOptions(@js($optionRows))">
+    <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+        <div class="max-w-md">
+            <h3 class="text-sm font-semibold text-gray-800">Options</h3>
+            <p class="text-xs text-gray-400">
+                What the buyer chooses, such as Color, Size or Distance. Every combination gets its own stock.
+                Leave empty for a single item with nothing to choose: it only needs the product photos above. Removing an option or value deletes its stock.
+            </p>
         </div>
-        <button type="button" @click="rows.push({ key: 'c' + next++, id: null, label: '', hex: '#888888', front: null, back: null })"
-            class="px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">+ Add Color</button>
+        <div class="flex flex-wrap gap-2" x-show="options.length < 4">
+            <button type="button" @click="add('Color')" class="px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">+ Color</button>
+            <button type="button" @click="add('Size')" class="px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">+ Size</button>
+            <button type="button" @click="add('')" class="px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">+ Custom Option</button>
+        </div>
     </div>
-    @error('colors') <p class="text-xs text-red-500 mb-2">{{ $message }}</p> @enderror
 
-    <div class="space-y-3">
-        <template x-for="(row, i) in rows" :key="row.key">
-            <div class="border border-gray-200 rounded-lg p-4">
-                <input type="hidden" :name="'colors[' + row.key + '][id]'" :value="row.id" :disabled="!row.id">
-                <div class="flex flex-wrap items-end gap-3">
-                    <div class="flex-1 min-w-40">
-                        <label class="block text-xs font-medium text-gray-500 mb-1">Color name</label>
-                        <input type="text" :name="'colors[' + row.key + '][label]'" x-model="row.label" required placeholder="e.g. Army Green" class="{{ $field }} border-gray-200">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-gray-500 mb-1">Swatch</label>
-                        <div class="flex items-center gap-2">
-                            <input type="color" x-model="row.hex" class="w-10 h-10 rounded border border-gray-200 p-0.5 bg-white">
-                            <input type="text" :name="'colors[' + row.key + '][hex]'" x-model="row.hex" class="w-24 {{ $field }} border-gray-200 font-mono text-xs">
-                        </div>
-                    </div>
-                    <button type="button" @click="if (!row.id || confirm('Remove ' + (row.label || 'this color') + '? Its stock will be deleted when you save.')) rows.splice(i, 1)"
-                        x-show="rows.length > 1" class="px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg">Remove</button>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
-                    <div class="flex items-center gap-3">
-                        <img :src="row.front" x-show="row.front" class="w-14 h-14 rounded bg-gray-100 object-contain border border-gray-200">
-                        <div class="flex-1">
-                            <label class="block text-xs font-medium text-gray-500 mb-1">Front photo <span x-show="row.front" class="text-gray-400">(upload to replace)</span></label>
-                            <input type="file" :name="'colors[' + row.key + '][front_image]'" accept="image/png,image/jpeg,image/webp" class="text-xs text-gray-600">
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <img :src="row.back" x-show="row.back" class="w-14 h-14 rounded bg-gray-100 object-contain border border-gray-200">
-                        <div class="flex-1">
-                            <label class="block text-xs font-medium text-gray-500 mb-1">Back photo (optional)</label>
-                            <input type="file" :name="'colors[' + row.key + '][back_image]'" accept="image/png,image/jpeg,image/webp" class="text-xs text-gray-600">
-                            <label x-show="row.back" class="flex items-center gap-1.5 text-xs text-gray-500 mt-1">
-                                <input type="checkbox" :name="'colors[' + row.key + '][remove_back]'" value="1" class="rounded border-gray-300"> Remove back photo
-                            </label>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </template>
-    </div>
-    @if($errors->has('colors.*'))
-    <div class="mt-2 text-xs text-red-500">
-        @foreach($errors->get('colors.*') as $messages)
-        @foreach($messages as $message) <p>{{ $message }}</p> @endforeach
+    @if($errors->has('options') || $errors->has('options.*'))
+    <div class="mb-3 text-xs text-red-500">
+        @foreach(collect($errors->get('options'))->merge(collect($errors->get('options.*'))->flatten())->unique() as $message)
+        <p>{{ $message }}</p>
         @endforeach
     </div>
     @endif
+
+    <p x-show="options.length === 0" class="border border-dashed border-gray-200 rounded-lg px-4 py-6 text-center text-xs text-gray-400">
+        No options. This product is sold as a single item with one stock count.
+    </p>
+
+    <div class="space-y-4">
+        <template x-for="(option, o) in options" :key="option.key">
+            <div class="border border-gray-200 rounded-lg p-4">
+                <input type="hidden" :name="field(option, 'id')" :value="option.id" :disabled="!option.id">
+
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="flex-1 min-w-40">
+                        <label class="block text-xs font-medium text-gray-500 mb-1">Option name</label>
+                        <input type="text" :name="field(option, 'name')" x-model="option.name" required maxlength="40" placeholder="e.g. Distance" class="{{ $field }} border-gray-200">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 mb-1">Show as</label>
+                        <select :name="field(option, 'display')" x-model="option.display" class="{{ $field }} border-gray-200">
+                            @foreach(\App\Models\ProductOption::DISPLAYS as $value => $text)
+                            <option value="{{ $value }}">{{ $text }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" @click="move(options, o, -1)" :disabled="o === 0" class="px-2 py-2 text-xs text-gray-500 hover:bg-gray-100 rounded-lg disabled:opacity-30" aria-label="Move option up">&uarr;</button>
+                        <button type="button" @click="move(options, o, 1)" :disabled="o === options.length - 1" class="px-2 py-2 text-xs text-gray-500 hover:bg-gray-100 rounded-lg disabled:opacity-30" aria-label="Move option down">&darr;</button>
+                        <button type="button" @click="if (!option.id || confirm('Remove ' + (option.name || 'this option') + '? All stock for this product will be reset when you save.')) options.splice(o, 1)"
+                            class="px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg">Remove</button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between mt-4 mb-2">
+                    <p class="text-xs font-medium text-gray-500">Values</p>
+                    <label class="flex items-center gap-1.5 text-xs text-gray-500">
+                        <input type="checkbox" x-model="option.photos" class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                        Each value has its own photo
+                    </label>
+                </div>
+
+                <div class="space-y-2">
+                    <template x-for="(value, v) in option.values" :key="value.key">
+                        <div class="bg-gray-50 rounded-lg p-3">
+                            <input type="hidden" :name="field(option, 'id', value)" :value="value.id" :disabled="!value.id">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <input type="text" :name="field(option, 'label', value)" x-model="value.label" required maxlength="60"
+                                    :placeholder="option.display === 'swatches' ? 'e.g. Army Green' : 'e.g. 60K'" class="flex-1 min-w-32 {{ $field }} border-gray-200 bg-white">
+                                <template x-if="option.display === 'swatches'">
+                                    <div class="flex items-center gap-2">
+                                        <input type="color" x-model="value.hex" class="w-10 h-10 rounded border border-gray-200 p-0.5 bg-white" aria-label="Swatch color">
+                                        <input type="text" :name="field(option, 'hex', value)" x-model="value.hex" class="w-24 {{ $field }} border-gray-200 bg-white font-mono text-xs" aria-label="Swatch hex">
+                                    </div>
+                                </template>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" @click="move(option.values, v, -1)" :disabled="v === 0" class="px-2 py-2 text-xs text-gray-500 hover:bg-gray-200 rounded-lg disabled:opacity-30" aria-label="Move value up">&uarr;</button>
+                                    <button type="button" @click="move(option.values, v, 1)" :disabled="v === option.values.length - 1" class="px-2 py-2 text-xs text-gray-500 hover:bg-gray-200 rounded-lg disabled:opacity-30" aria-label="Move value down">&darr;</button>
+                                    <button type="button" @click="if (!value.id || confirm('Remove ' + (value.label || 'this value') + '? Its stock will be deleted when you save.')) option.values.splice(v, 1)"
+                                        x-show="option.values.length > 1" class="px-2 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg">Remove</button>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" x-show="option.photos">
+                                <template x-for="side in ['front', 'back']" :key="side">
+                                    <div class="flex items-center gap-3">
+                                        <img :src="value[side]" x-show="value[side]" class="w-14 h-14 rounded bg-gray-100 object-contain border border-gray-200">
+                                        <div class="flex-1">
+                                            <label class="block text-xs font-medium text-gray-500 mb-1">
+                                                <span x-text="side === 'front' ? 'Photo' : 'Back photo (optional)'"></span>
+                                                <span x-show="value[side]" class="text-gray-400">(upload to replace)</span>
+                                            </label>
+                                            <input type="file" :name="field(option, side + '_image', value)" accept="image/png,image/jpeg,image/webp" class="text-xs text-gray-600">
+                                            <label x-show="value[side]" class="flex items-center gap-1.5 text-xs text-gray-500 mt-1">
+                                                <input type="checkbox" :name="field(option, 'remove_' + side, value)" value="1" class="rounded border-gray-300"> Remove
+                                            </label>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <button type="button" @click="addValue(option)" class="mt-2 px-3 py-1.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">+ Add Value</button>
+            </div>
+        </template>
+    </div>
+
+    <p class="text-xs text-gray-400 mt-3" x-show="options.length > 0">
+        <span x-text="combinations()"></span> combination(s) to stock. The first option is picked for the buyer when the page opens.
+        Adding a new option to a product that already has stock moves that stock to the new option's first value.
+    </p>
 </div>
+
+@once
+@push('scripts')
+<script>
+    function productOptions(rows) {
+        return {
+            options: rows,
+            next: rows.length,
+
+            // options[o0][name], or options[o0][values][v0][label] when a value is given
+            field(option, name, value) {
+                return 'options[' + option.key + ']' + (value ? '[values][' + value.key + ']' : '') + '[' + name + ']';
+            },
+
+            blankValue(option, label) {
+                return { key: 'v' + option.next++, id: null, label: label || '', hex: '#888888', front: null, back: null };
+            },
+
+            add(preset) {
+                const option = { key: 'o' + this.next++, id: null, name: preset, display: 'buttons', photos: false, next: 0, values: [] };
+                if (preset === 'Color') {
+                    option.display = 'swatches';
+                    option.photos = true;
+                }
+                const labels = preset === 'Size' ? ['S', 'M', 'L', 'XL'] : [''];
+                labels.forEach(label => option.values.push(this.blankValue(option, label)));
+                this.options.push(option);
+            },
+
+            addValue(option) {
+                option.values.push(this.blankValue(option));
+            },
+
+            move(list, index, by) {
+                list.splice(index + by, 0, list.splice(index, 1)[0]);
+            },
+
+            combinations() {
+                return this.options.reduce((total, option) => total * option.values.length, 1);
+            },
+        };
+    }
+</script>
+@endpush
+@endonce

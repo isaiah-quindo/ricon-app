@@ -39,18 +39,28 @@
 @forelse($products as $product)
 @php
 $config = [
-    'colors' => $product->colors->map(fn($c) => [
-        'id'    => $c->id,
-        'label' => $c->label,
-        'hex'   => $c->hex,
-        'front' => $c->front_url,
-        'back'  => $c->back_url,
+    'options' => $product->options->map(fn($o) => [
+        'id'     => $o->id,
+        'name'   => $o->name,
+        'values' => $o->values->map(fn($v) => [
+            'id'    => $v->id,
+            'front' => $v->front_url,
+            'back'  => $v->back_url,
+        ])->values(),
     ])->values(),
-    'sizes' => $product->sizes,
-    // colorId => { size (or "_" for one size) => variantId }
-    'variants' => $product->variants->groupBy('product_color_id')
-        ->map(fn($vs) => $vs->mapWithKeys(fn($v) => [$v->size ?? '_' => $v->id])),
+    // The value ids each variant is made of, plus its own photo if it has one.
+    // Combinations that aren't sold are left out, which hides their buttons.
+    'variants' => $product->variants->where('is_available', true)->map(fn($v) => [
+        'id'     => $v->id,
+        'values' => $v->values->pluck('id')->values(),
+        'image'  => $v->image_url,
+    ])->values(),
+    // The product's own photos
+    'photo' => ['front' => $product->image_url, 'back' => $product->image_back_url],
 ];
+$swatchOptions = $product->options->where('display', 'swatches');
+$buttonOptions = $product->options->where('display', '!=', 'swatches');
+$heading = 'text-orange-500 text-xs font-bold uppercase tracking-wider border-b border-white/10 pb-2.5 mb-4';
 @endphp
 <section id="{{ $product->slug }}" class="{{ $loop->odd ? 'bg-[#0a0a0a]' : 'bg-[#0d0d0d]' }} border-t border-white/10 py-20 scroll-mt-16">
     <div class="mx-auto px-6 md:px-8" style="max-width:1280px;" x-data="shopProduct(@js($config))">
@@ -68,12 +78,12 @@ $config = [
             <div class="lg:sticky lg:top-24">
                 <div class="relative aspect-square bg-[#c9c9c9] rounded-2xl overflow-hidden p-8 flex items-center justify-center">
                     <img :src="image()" alt="{{ $product->name }}" x-show="image()"
-                        :class="colorSoldOut(colorId) && 'opacity-40 grayscale-[40%]'"
+                        :class="allSoldOut() && 'opacity-40 grayscale-[40%]'"
                         class="w-full h-full object-contain transition-opacity">
-                    <span x-show="colorSoldOut(colorId)" style="display: none;"
+                    <span x-show="allSoldOut()" style="display: none;"
                         class="absolute font-black text-2xl tracking-wider text-white bg-black/60 px-5 py-2 rounded-lg">SOLD OUT</span>
                 </div>
-                <div class="flex gap-2 mt-3" x-show="color().back" style="display: none;">
+                <div class="flex gap-2 mt-3" x-show="media().back" style="display: none;">
                     <template x-for="v in ['front', 'back']" :key="v">
                         <button type="button" @click="view = v"
                             :class="view === v ? 'bg-orange-600 border-orange-600 text-white' : 'bg-[#111111] border-white/10 text-gray-400 hover:text-white'"
@@ -100,19 +110,21 @@ $config = [
                 <p class="text-gray-400 text-sm leading-relaxed mb-6 max-w-xl">{{ $product->description }}</p>
                 @endif
 
-                {{-- Color --}}
-                <p class="text-orange-500 text-xs font-bold uppercase tracking-wider border-b border-white/10 pb-2.5 mb-4">Color</p>
+                {{-- Options shown as color swatches --}}
+                @foreach($swatchOptions as $option)
+                <p class="{{ $heading }}">{{ $option->name }}</p>
                 <div class="flex flex-wrap gap-2 mb-6">
                     {{-- Fixed width per swatch so circles are evenly spaced regardless of label length --}}
-                    <template x-for="c in colors" :key="c.id">
-                        <button type="button" @click="pickColor(c.id)" class="w-20 flex flex-col items-center gap-1.5">
-                            <span class="w-8 h-8 shrink-0 rounded-full border-2 border-gray-700 transition-shadow"
-                                :style="'background:' + c.hex + ';' + (colorId === c.id ? 'box-shadow: 0 0 0 2px #0a0a0a, 0 0 0 4px #f97316;' : '')"></span>
-                            <span class="text-xs font-semibold text-center leading-tight" :class="colorId === c.id ? 'text-white' : 'text-gray-400'" x-text="c.label"></span>
-                            <span x-show="colorSoldOut(c.id)" class="text-[10px] font-bold uppercase text-red-400 -mt-1">Sold out</span>
-                        </button>
-                    </template>
+                    @foreach($option->values as $value)
+                    <button type="button" @click="pick(@js($option->id), @js($value->id))" x-show="exists(@js($option->id), @js($value->id))" class="w-20 flex flex-col items-center gap-1.5">
+                        <span class="w-8 h-8 shrink-0 rounded-full border-2 border-gray-700 transition-shadow"
+                            :style="'background:' + @js($value->hex) + ';' + (chosen[@js($option->id)] === @js($value->id) ? 'box-shadow: 0 0 0 2px #0a0a0a, 0 0 0 4px #f97316;' : '')"></span>
+                        <span class="text-xs font-semibold text-center leading-tight" :class="chosen[@js($option->id)] === @js($value->id) ? 'text-white' : 'text-gray-400'">{{ $value->label }}</span>
+                        <span x-show="soldOut(@js($option->id), @js($value->id))" style="display: none;" class="text-[10px] font-bold uppercase text-red-400 -mt-1">Sold out</span>
+                    </button>
+                    @endforeach
                 </div>
+                @endforeach
 
                 @if($product->specs)
                 <ul class="space-y-2.5 mb-7">
@@ -131,19 +143,19 @@ $config = [
                     <p class="text-gray-400 text-sm"><span class="text-white font-semibold">In stock now.</span> Add to your cart, then pay in full via bank transfer at checkout. We ship via LBC Express once your payment is confirmed.</p>
                 </div>
 
-                {{-- Size --}}
-                @if($product->hasSizes())
-                <p class="text-orange-500 text-xs font-bold uppercase tracking-wider border-b border-white/10 pb-2.5 mb-4">Size</p>
+                {{-- Options shown as buttons --}}
+                @foreach($buttonOptions as $option)
+                <p class="{{ $heading }} {{ $loop->first ? '' : 'mt-6' }}">{{ $option->name }}</p>
                 <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                    @foreach($product->sizes as $size)
-                    <button type="button" @click="pickSize(@js($size))" :disabled="stockOf(colorId, @js($size)) === 0"
-                        :class="size === @js($size) ? 'bg-orange-500/10 border-orange-500 text-white' : 'bg-[#1f2937] border-gray-700 text-gray-400 hover:border-gray-500'"
-                        class="py-3 rounded-lg border text-sm font-bold transition-colors disabled:opacity-30 disabled:line-through disabled:pointer-events-none">
-                        {{ $size }}
+                    @foreach($option->values as $value)
+                    <button type="button" @click="pick(@js($option->id), @js($value->id))" x-show="exists(@js($option->id), @js($value->id))" :disabled="soldOut(@js($option->id), @js($value->id))"
+                        :class="chosen[@js($option->id)] === @js($value->id) ? 'bg-orange-500/10 border-orange-500 text-white' : 'bg-[#1f2937] border-gray-700 text-gray-400 hover:border-gray-500'"
+                        class="py-3 px-1 rounded-lg border text-sm font-bold transition-colors disabled:opacity-30 disabled:line-through disabled:pointer-events-none">
+                        {{ $value->label }}
                     </button>
                     @endforeach
                 </div>
-                @endif
+                @endforeach
 
                 <p x-show="lowStock()" x-text="lowStock()" class="text-amber-400 text-xs mt-3" style="display: none;"></p>
                 <p x-show="error" x-text="error" class="text-orange-500 text-sm mt-3" style="display: none;"></p>
@@ -156,9 +168,9 @@ $config = [
                         <button type="button" @click="qty = Math.min(maxQty(), qty + 1)" :disabled="qty >= maxQty()"
                             class="w-10 h-11 bg-[#1f2937] text-white hover:bg-[#161616] disabled:opacity-40" aria-label="Increase quantity">+</button>
                     </div>
-                    <button type="button" @click="add()" :disabled="colorSoldOut(colorId)"
+                    <button type="button" @click="add()" :disabled="allSoldOut()"
                         class="py-3 px-6 inline-flex items-center gap-x-2 text-sm font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors disabled:opacity-40 disabled:pointer-events-none">
-                        <span x-text="colorSoldOut(colorId) ? 'Sold Out' : 'Add to Cart'">Add to Cart</span>
+                        <span x-text="allSoldOut() ? 'Sold Out' : 'Add to Cart'">Add to Cart</span>
                     </button>
                     <span x-show="justAdded" x-transition.opacity style="display: none;" class="text-green-400 text-sm font-semibold">&check; Added</span>
                 </div>
@@ -184,43 +196,103 @@ $config = [
     function shopProduct(config) {
         return {
             ...config,
-            colorId: config.colors[0]?.id,
+            // optionId => the value the buyer picked, or null
+            chosen: Object.fromEntries(config.options.map(o => [o.id, null])),
             view: 'front',
-            size: null,
             qty: 1,
             error: '',
             justAdded: false,
 
             init() {
-                // Open on the first color that still has stock
-                const inStock = this.colors.find(c => !this.colorSoldOut(c.id));
-                if (inStock) this.colorId = inStock.id;
+                this.settle(0);
             },
 
-            color() {
-                return this.colors.find(c => c.id === this.colorId) || {};
+            // From this option on: drop picks that no longer fit, open on the first
+            // option's first value with stock, and pick for the buyer wherever there
+            // is only one choice. They pick the rest.
+            settle(start) {
+                this.options.forEach((option, i) => {
+                    if (i < start) return;
+                    const offered = option.values.filter(v => this.exists(option.id, v.id));
+                    const current = this.chosen[option.id];
+                    const gone = !offered.some(v => v.id === current) || (offered.length > 1 && this.soldOut(option.id, current));
+                    if (current && gone) this.chosen[option.id] = null;
+
+                    if (!this.chosen[option.id] && (i === 0 || offered.length === 1)) {
+                        const value = offered.find(v => !this.soldOut(option.id, v.id)) || offered[0];
+                        if (value) this.chosen[option.id] = value.id;
+                    }
+                });
+            },
+
+            stock(variant) {
+                return this.$store.cart.catalog[variant.id]?.stock ?? 0;
+            },
+
+            // Variants made of every one of these values
+            matching(valueIds) {
+                return this.variants.filter(v => valueIds.every(id => v.values.includes(id)));
+            },
+
+            picks() {
+                return this.options.map(o => this.chosen[o.id]).filter(Boolean);
+            },
+
+            missing() {
+                return this.options.filter(o => !this.chosen[o.id]);
+            },
+
+            // Options narrow each other in order: what a value can be combined with
+            // depends on what's picked in the options before it
+            offers(optionId, valueId) {
+                const before = [];
+                for (const option of this.options) {
+                    if (option.id === optionId) break;
+                    if (this.chosen[option.id]) before.push(this.chosen[option.id]);
+                }
+                return this.matching([...before, valueId]);
+            },
+
+            // False for combinations that aren't sold at all, which hides the button
+            exists(optionId, valueId) {
+                return this.offers(optionId, valueId).length > 0;
+            },
+
+            soldOut(optionId, valueId) {
+                return !this.offers(optionId, valueId).some(v => this.stock(v) > 0);
+            },
+
+            allSoldOut() {
+                return !this.matching(this.picks()).some(v => this.stock(v) > 0);
+            },
+
+            // The variant id once every option is picked
+            selected() {
+                if (this.missing().length) return null;
+                return this.matching(this.picks())[0]?.id ?? null;
+            },
+
+            // Photo for the current picks: the exact combination's own photo, else a
+            // picked value's photos, else the closest thing we have
+            media() {
+                const id = this.selected();
+                const exact = id && this.variants.find(v => v.id === id);
+                if (exact?.image) return { front: exact.image, back: null };
+
+                const values = this.options.flatMap(o => o.values);
+                const picked = values.find(v => v.front && this.picks().includes(v.id));
+                if (picked) return picked;
+
+                const near = this.matching(this.picks()).find(v => v.image) || this.variants.find(v => v.image);
+                if (near) return { front: near.image, back: null };
+                if (this.photo.front) return this.photo;
+
+                return values.find(v => v.front) || { front: null, back: null };
             },
 
             image() {
-                const c = this.color();
-                return this.view === 'back' && c.back ? c.back : c.front;
-            },
-
-            variantFor(colorId, size) {
-                return this.variants[colorId]?.[size ?? '_'];
-            },
-
-            stockOf(colorId, size) {
-                return this.$store.cart.catalog[this.variantFor(colorId, size)]?.stock ?? 0;
-            },
-
-            colorSoldOut(colorId) {
-                return (this.sizes || [null]).every(s => this.stockOf(colorId, s) === 0);
-            },
-
-            selected() {
-                if (this.sizes && !this.size) return null;
-                return this.variantFor(this.colorId, this.size);
+                const media = this.media();
+                return this.view === 'back' && media.back ? media.back : media.front;
             },
 
             maxQty() {
@@ -231,30 +303,28 @@ $config = [
             lowStock() {
                 const id = this.selected();
                 const stock = id ? this.$store.cart.catalog[id]?.stock : 0;
-                return stock > 0 && stock <= 5 ? 'Only ' + stock + ' left in this option.' : '';
+                if (!(stock > 0 && stock <= 5)) return '';
+                return 'Only ' + stock + ' left' + (this.options.length ? ' in this option.' : '.');
             },
 
-            pickColor(id) {
-                this.colorId = id;
-                if (!this.color().back) this.view = 'front';
-                if (this.size && this.stockOf(id, this.size) === 0) this.size = null;
-                this.qty = Math.min(this.qty, this.maxQty());
-                this.error = '';
-            },
+            pick(optionId, valueId) {
+                this.chosen[optionId] = valueId;
 
-            pickSize(size) {
-                this.size = size;
+                this.settle(this.options.findIndex(o => o.id === optionId) + 1);
+
+                if (!this.media().back) this.view = 'front';
                 this.qty = Math.min(this.qty, this.maxQty());
                 this.error = '';
             },
 
             add() {
-                if (this.sizes && !this.size) {
-                    this.error = 'Select a size before adding to cart.';
+                const missing = this.missing().map(o => (/^[aeiou]/i.test(o.name) ? 'an ' : 'a ') + o.name.toLowerCase());
+                if (missing.length) {
+                    this.error = 'Select ' + missing.join(' and ') + ' before adding to cart.';
                     return;
                 }
                 const id = this.selected();
-                if (!id || this.stockOf(this.colorId, this.size) === 0) {
+                if (!id || !(this.$store.cart.catalog[id]?.stock > 0)) {
                     this.error = 'This option is sold out.';
                     return;
                 }
