@@ -15,7 +15,6 @@
         ['img' => 'watch', 'h' => 32, 'label' => 'Official Watch Partner'],
         ['img' => 'training', 'h' => 44, 'label' => 'Official Training Partner'],
         ['img' => 'lights-sound', 'h' => 54, 'label' => 'Official Lights & Sound Partner'],
-        ['img' => 'logistics', 'h' => 66, 'label' => 'Official Logistics Partner'],
         // Community partners: marquee only; the Partners page lists them under Communities & Government Partners
         ['img' => 'ds-rush', 'h' => 64, 'label' => 'Community Partner', 'community' => true],
         ['img' => 'north-pace', 'h' => 64, 'label' => 'Community Partner', 'community' => true],
