@@ -4,12 +4,12 @@
 @section('content')
 
 <div class="mb-6">
-    <a href="{{ route('admin.volunteer-applications.index') }}"
+    <a href="{{ route(request('from') === 'volunteers' ? 'admin.volunteers.index' : 'admin.volunteer-applications.index') }}"
         class="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 transition-colors">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
         </svg>
-        Back to Volunteer Applications
+        {{ request('from') === 'volunteers' ? 'Back to Volunteers' : 'Back to Volunteer Applications' }}
     </a>
 </div>
 
@@ -36,7 +36,7 @@ $badgeList = function (?array $items) {
                     <p class="text-sm text-gray-500">{{ $application->email }}</p>
                 </div>
                 <span class="text-xs text-gray-400 whitespace-nowrap">
-                    Submitted {{ $application->created_at->format('M j, Y g:i A') }}
+                    Submitted {{ $application->created_at->timezone('Asia/Manila')->format('M j, Y g:i A') }}
                 </span>
             </div>
 
@@ -53,16 +53,40 @@ $badgeList = function (?array $items) {
                     <p class="text-xs text-gray-400 mb-0.5">Shirt Size</p>
                     <p class="text-sm font-medium text-gray-800">{{ $application->shirt_size }}</p>
                 </div>
+                @if($application->preferred_hours) {{-- only older forms asked this --}}
                 <div>
                     <p class="text-xs text-gray-400 mb-0.5">Preferred Hours</p>
                     <p class="text-sm font-medium text-gray-800">{{ $application->preferred_hours }}</p>
                 </div>
+                @endif
+                @if($application->available_dates)
                 <div>
                     <p class="text-xs text-gray-400 mb-0.5">Date(s) Available</p>
                     {!! $badgeList($application->available_dates) !!}
                 </div>
+                @endif
             </div>
         </div>
+
+        {{-- In their own words (newer applications only) --}}
+        @if($application->motivation)
+        <div class="bg-white rounded-xl border border-gray-200 p-6 space-y-4">
+            <h3 class="text-sm font-semibold text-gray-800">About the Applicant</h3>
+            @foreach([
+                'Why they want to volunteer' => $application->motivation,
+                'What they would bring'      => $application->contribution,
+                'How they heard about us'    => $application->heard_from,
+                'Helps us place them'        => $application->placement_notes,
+            ] as $label => $answer)
+            @if($answer)
+            <div>
+                <p class="text-xs text-gray-400 mb-0.5">{{ $label }}</p>
+                <p class="text-sm text-gray-800 whitespace-pre-line break-words">{{ $answer }}</p>
+            </div>
+            @endif
+            @endforeach
+        </div>
+        @endif
 
         {{-- Running background --}}
         <div class="bg-white rounded-xl border border-gray-200 p-6">
@@ -123,15 +147,18 @@ $badgeList = function (?array $items) {
     {{-- Right column --}}
     <div class="space-y-4">
 
-        {{-- Preferred role --}}
+        @include('admin.volunteer_applications._decision')
+
+        {{-- Roles --}}
         <div class="bg-white rounded-xl border border-gray-200 p-5">
-            <h3 class="text-sm font-semibold text-gray-800 mb-1">Preferred Volunteer Role</h3>
+            <h3 class="text-sm font-semibold text-gray-800 mb-1">Interested In</h3>
             <p class="text-sm text-gray-700">
-                {{ $application->preferred_role === 'Other' ? ($application->preferred_role_other ?: 'Other') : $application->preferred_role }}
+                {{ implode(', ', $application->roleNames()) }}
             </p>
         </div>
 
-        {{-- Consent --}}
+        {{-- Consent. Only older forms asked this, and all of them required the shift commitment. --}}
+        @if($application->consent_shift)
         <div class="bg-white rounded-xl border border-gray-200 p-5">
             <h3 class="text-sm font-semibold text-gray-800 mb-3">Consent</h3>
             <div class="space-y-2">
@@ -143,6 +170,7 @@ $badgeList = function (?array $items) {
                     <span class="inline-flex items-center px-2 py-0.5 bg-gray-50 border border-gray-200 text-gray-500 text-xs font-medium rounded-md">No</span>
                     @endif
                 </div>
+                @unless($application->motivation) {{-- only the older form asked this --}}
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-xs text-gray-500">Understands benefits tied to hours</span>
                     @if($application->consent_benefits)
@@ -151,6 +179,7 @@ $badgeList = function (?array $items) {
                     <span class="inline-flex items-center px-2 py-0.5 bg-gray-50 border border-gray-200 text-gray-500 text-xs font-medium rounded-md">No</span>
                     @endif
                 </div>
+                @endunless
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-xs text-gray-500">Open to a different role</span>
                     @if($application->consent_alt_role)
@@ -161,6 +190,7 @@ $badgeList = function (?array $items) {
                 </div>
             </div>
         </div>
+        @endif
 
         {{-- Contact --}}
         <div class="bg-orange-50 rounded-xl border border-orange-100 p-5">

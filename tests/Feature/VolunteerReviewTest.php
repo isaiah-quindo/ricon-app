@@ -1,0 +1,184 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\VolunteerApplicationStatus as Status;
+use App\Mail\VolunteerApplicationApproved;
+use App\Mail\VolunteerApplicationDeclined;
+use App\Models\User;
+use App\Models\VolunteerApplication;
+use App\Models\VolunteerRole;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class VolunteerReviewTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+    private VolunteerApplication $application;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Mail::fake();
+        $this->admin = User::factory()->create(['role' => 'admin', 'name' => 'Race Director']);
+        $this->application = $this->makeApplication('Joanna Reyes');
+    }
+
+    private function makeApplication(string $name): VolunteerApplication
+    {
+        $user = User::factory()->create(['role' => 'volunteer', 'name' => $name]);
+        $application = new VolunteerApplication([
+            'full_name' => $name, 'email' => $user->email, 'mobile_number' => '09171234567', 'city_province' => 'Baguio City',
+            'shirt_size' => 'M', 'running_experience' => ['Trail Runner'], 'years_running' => '3–5 years',
+            'motivation' => 'Soup.',
+        ]);
+        $application->user()->associate($user);
+        $application->save();
+        $application->preferredRoles()->attach($this->role('Sweepers'));
+
+        return $application;
+    }
+
+    private function role(string $name): VolunteerRole
+    {
+        return VolunteerRole::where('name', $name)->sole();
+    }
+
+    private function url(string $action = ''): string
+    {
+        return rtrim("/admin/volunteer-applications/{$this->application->id}/{$action}", '/');
+    }
+
+    public function test_approving_records_who_decided_and_emails(): void
+    {
+        $this->actingAs($this->admin)->post($this->url('approve'))->assertRedirect($this->url())->assertSessionHas('success');
+
+        $application = $this->application->fresh();
+        $this->assertSame(Status::Approved, $application->status);
+        $this->assertTrue($application->reviewer->is($this->admin));
+        $this->assertNotNull($application->reviewed_at);
+        $this->assertNotNull($application->decision_emailed_at);
+        Mail::assertSent(VolunteerApplicationApproved::class, fn ($mail) => $mail->hasTo($application->email));
+
+        $mail = new VolunteerApplicationApproved($application);
+        $mail->assertSeeInHtml('when we need volunteers for a race');
+        $mail->assertSeeInText(route('volunteer.dashboard'));
+
+        $this->get($this->url())->assertSee('Race Director')->assertDontSee('Approve and Send Email');
+    }
+
+    public function test_an_approved_volunteer_does_not_apply_twice(): void
+    {
+        $this->actingAs($this->admin)->post($this->url('approve'));
+
+        $this->actingAs($this->application->user)->get('/volunteer/dashboard')
+            ->assertSee('Approved volunteer')->assertSee('Volunteer for a race')->assertDontSee('Apply again');
+        $this->get('/volunteer/apply')->assertSee('already a RiCON volunteer')->assertDontSee('id="volForm"', false);
+    }
+
+    public function test_declining_previews_then_sends_the_note(): void
+    {
+        $this->actingAs($this->admin)->get($this->url('decline'))->assertOk()->assertSee('Decline and Send Email');
+        $this->post($this->url('decline/preview'), ['decision_note' => 'Try <b>us</b> again'])
+            ->assertOk()->assertSee('Try &lt;b&gt;us&lt;/b&gt; again', false);
+        $this->assertNull($this->application->fresh()->decision_note);
+        $this->assertSame(Status::Received, $this->application->fresh()->status);
+        Mail::assertNothingSent();
+
+        $this->post($this->url('decline'), ['decision_note' => 'Please try again after your first aid course.'])->assertSessionHas('success');
+
+        $application = $this->application->fresh();
+        $this->assertSame(Status::Declined, $application->status);
+        Mail::assertSent(VolunteerApplicationDeclined::class, fn ($mail) => $mail->hasTo($application->email));
+        (new VolunteerApplicationDeclined($application))->assertSeeInHtml('Please try again after your first aid course.');
+
+        // They can apply again now.
+        $this->actingAs($application->user)->get('/volunteer/dashboard')->assertSee('Apply again');
+        $this->get('/volunteer/apply')->assertSee('id="volForm"', false);
+    }
+
+    public function test_a_decided_application_cannot_be_decided_again(): void
+    {
+        $this->actingAs($this->admin)->post($this->url('approve'));
+
+        $this->post($this->url('approve'))->assertSessionHas('error');
+        $this->post($this->url('decline'))->assertSessionHas('error');
+        $this->get($this->url('decline'))->assertRedirect($this->url());
+
+        $this->assertSame(Status::Approved, $this->application->fresh()->status);
+        Mail::assertSentCount(1);
+    }
+
+    public function test_a_mail_outage_keeps_the_decision_and_can_be_sent_again(): void
+    {
+        $this->actingAs($this->admin)->post($this->url('resend-email'))->assertNotFound();
+
+        $fake = Mail::getFacadeRoot();
+        Mail::shouldReceive('to')->once()->andThrow(new \RuntimeException('Mail is down'));
+        $this->post($this->url('approve'))->assertSessionHas('error');
+        $this->assertSame(Status::Approved, $this->application->fresh()->status);
+        $this->assertNull($this->application->fresh()->decision_emailed_at);
+
+        Mail::swap($fake);
+        $this->get($this->url())->assertSee('The email has not been sent.');
+        $this->post($this->url('resend-email'))->assertSessionHas('success');
+        Mail::assertSent(VolunteerApplicationApproved::class);
+        $this->assertNotNull($this->application->fresh()->decision_emailed_at);
+    }
+
+    public function test_a_decision_can_be_reopened_and_made_again(): void
+    {
+        $this->actingAs($this->admin)->post($this->url('reopen'))->assertSessionHas('error');
+        $this->post($this->url('decline'), ['decision_note' => 'Wrong person.']);
+        $this->post($this->url('reopen'))->assertRedirect($this->url())->assertSessionHas('success');
+
+        $application = $this->application->fresh();
+        $this->assertSame(Status::Received, $application->status);
+        $this->assertNull($application->reviewed_by);
+        $this->assertNull($application->decision_note);
+        $this->assertNull($application->decision_emailed_at);
+        Mail::assertSentCount(1);
+
+        $this->post($this->url('approve'))->assertSessionHas('success');
+        $this->assertSame(Status::Approved, $this->application->fresh()->status);
+    }
+
+    public function test_an_old_application_stays_closed_once_they_applied_again(): void
+    {
+        $this->actingAs($this->admin)->post($this->url('decline'));
+        $newer = $this->application->fresh()->replicate(['reviewed_by', 'reviewed_at', 'decision_emailed_at']);
+        $newer->status = Status::Received;
+        $newer->save();
+
+        $this->post($this->url('reopen'))->assertSessionHas('error');
+        $this->assertSame(Status::Declined, $this->application->fresh()->status);
+    }
+
+    public function test_the_list_and_export_filter_by_status(): void
+    {
+        $this->makeApplication('Marco Santos');
+        $this->actingAs($this->admin)->post($this->url('approve'));
+        $this->get($this->url()); // uses up the "is now a volunteer" message
+
+        $this->get('/admin/volunteer-applications?status=approved')->assertSee('Joanna Reyes')->assertDontSee('Marco Santos');
+        $this->get('/admin/volunteer-applications?status=received')->assertSee('Marco Santos')->assertDontSee('Joanna Reyes');
+        $this->get('/admin/volunteer-applications?status=nonsense')->assertSee('Marco Santos')->assertSee('Joanna Reyes');
+
+        $csv = $this->get('/admin/volunteer-applications/export?status=approved')->streamedContent();
+        $this->assertStringContainsString('Race Director', $csv);
+        $this->assertStringNotContainsString('Marco Santos', $csv);
+    }
+
+    public function test_volunteers_cannot_review_applications(): void
+    {
+        $this->actingAs($this->application->user);
+
+        foreach (['approve', 'decline', 'decline/preview', 'resend-email', 'reopen'] as $action) {
+            $this->post($this->url($action))->assertForbidden();
+        }
+        $this->assertSame(Status::Received, $this->application->fresh()->status);
+    }
+}

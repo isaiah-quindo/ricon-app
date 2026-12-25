@@ -37,12 +37,22 @@ return $currentDir === 'asc'
             class="w-full rounded-lg border border-gray-200 bg-white text-sm text-gray-700 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
     </div>
 
+    <div>
+        <label for="status" class="block text-xs font-medium text-gray-500 mb-1.5">Status</label>
+        <select id="status" name="status" class="rounded-lg border border-gray-200 bg-white text-sm text-gray-700 pl-3 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">All</option>
+            @foreach(\App\Enums\VolunteerApplicationStatus::cases() as $status)
+            <option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ $status->name }}</option>
+            @endforeach
+        </select>
+    </div>
+
     <div class="flex items-center gap-2">
         <button type="submit"
             class="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors">
             Filter
         </button>
-        @if(request('search'))
+        @if(request('search') || request('status'))
         <a href="{{ route('admin.volunteer-applications.index') }}"
             class="px-4 py-2 bg-gray-100 text-gray-600 text-sm font-medium rounded-lg hover:bg-gray-200 transition-colors">
             Clear
@@ -73,8 +83,9 @@ return $currentDir === 'asc'
                             Name {!! $sortIcon('full_name') !!}
                         </a>
                     </th>
-                    <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Preferred Role</th>
+                    <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Interested In</th>
                     <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">City / Province</th>
+                    <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
                     <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
                         <a href="{{ $sortUrl('created_at') }}" class="inline-flex items-center hover:text-indigo-600 transition-colors">
                             Submitted {!! $sortIcon('created_at') !!}
@@ -94,14 +105,17 @@ return $currentDir === 'asc'
                     </td>
                     <td class="px-5 py-4">
                         <span class="inline-flex items-center px-2 py-1 bg-orange-50 border border-orange-200 text-orange-700 text-xs font-medium rounded-md">
-                            {{ $application->preferred_role === 'Other' ? ($application->preferred_role_other ?: 'Other') : $application->preferred_role }}
+                            {{ implode(', ', $application->roleNames()) }}
                         </span>
                     </td>
                     <td class="px-5 py-4 text-sm text-gray-500">
                         {{ $application->city_province }}
                     </td>
+                    <td class="px-5 py-4">
+                        @include('admin.volunteer_applications._status', ['status' => $application->status])
+                    </td>
                     <td class="px-5 py-4 text-sm text-gray-500">
-                        {{ $application->created_at->format('M j, Y g:i A') }}
+                        {{ $application->created_at->timezone('Asia/Manila')->format('M j, Y g:i A') }}
                     </td>
                     <td class="px-5 py-4 text-right">
                         <a href="{{ route('admin.volunteer-applications.show', $application) }}"
@@ -112,12 +126,12 @@ return $currentDir === 'asc'
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="5" class="px-5 py-12 text-center">
+                    <td colspan="6" class="px-5 py-12 text-center">
                         <div class="flex flex-col items-center gap-2 text-gray-400">
                             <svg class="w-10 h-10 text-gray-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                             </svg>
-                            <p class="text-sm">No volunteer applications yet.</p>
+                            <p class="text-sm">{{ $total ? 'No applications match these filters.' : 'No volunteer applications yet.' }}</p>
                         </div>
                     </td>
                 </tr>

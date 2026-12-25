@@ -1,4 +1,4 @@
-<x-guest-layout>
+<x-guest-layout heading="Account created">
     <div class="text-center py-4">
 
         {{-- Icon --}}
@@ -8,8 +8,7 @@
             </svg>
         </div>
 
-        <h1 class="text-xl font-bold text-gray-900 mb-2">Account Created!</h1>
-        <p class="text-sm text-gray-500 leading-relaxed mb-6">
+        <p class="text-gray-600 leading-relaxed mb-6">
             Your account has been submitted for review.<br>
             An admin will confirm your registration.
         </p>
@@ -17,21 +16,21 @@
         {{-- Steps --}}
         <div class="text-left bg-gray-50 rounded-lg p-4 mb-6 space-y-3">
             <div class="flex items-start gap-3">
-                <div class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-600 text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">1</div>
-                <p class="text-sm text-gray-600">Admin reviews your account request.</p>
+                <div class="w-5 h-5 rounded-full bg-orange-50 text-orange-700 text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">1</div>
+                <p class="text-gray-600">Admin reviews your account request.</p>
             </div>
             <div class="flex items-start gap-3">
-                <div class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-600 text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">2</div>
-                <p class="text-sm text-gray-600">Once confirmed, you'll receive an email with access details.</p>
+                <div class="w-5 h-5 rounded-full bg-orange-50 text-orange-700 text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">2</div>
+                <p class="text-gray-600">Once confirmed, you'll receive an email with access details.</p>
             </div>
             <div class="flex items-start gap-3">
-                <div class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-600 text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">3</div>
-                <p class="text-sm text-gray-600">You can then log in and manage your registration.</p>
+                <div class="w-5 h-5 rounded-full bg-orange-50 text-orange-700 text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">3</div>
+                <p class="text-gray-600">You can then log in and manage your registration.</p>
             </div>
         </div>
 
         <a href="{{ route('login') }}"
-            class="w-full inline-flex justify-center items-center px-4 py-2 bg-gray-800 text-white text-sm font-medium rounded-md hover:bg-gray-700 transition-colors">
+            class="w-full inline-flex justify-center items-center px-6 py-3 bg-orange-600 text-white text-lg font-bold rounded-lg hover:bg-orange-700 transition-colors">
             Go to Login
         </a>
 

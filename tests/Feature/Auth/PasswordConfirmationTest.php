@@ -27,8 +27,19 @@ class PasswordConfirmationTest extends TestCase
             'password' => 'password',
         ]);
 
-        $response->assertRedirect();
+        $response->assertRedirect('/');
         $response->assertSessionHasNoErrors();
+    }
+
+    public function test_admins_return_to_the_admin_dashboard_after_confirming(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->actingAs($admin)->post('/confirm-password', [
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect(route('admin.dashboard'));
     }
 
     public function test_password_is_not_confirmed_with_invalid_password(): void

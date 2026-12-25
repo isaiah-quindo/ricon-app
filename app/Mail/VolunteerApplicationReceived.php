@@ -24,10 +24,26 @@ class VolunteerApplicationReceived extends Mailable
 
     public function content(): Content
     {
+        $steps = [
+            'We review'            => 'We read your application and email you our decision.',
+            'Volunteer for a race' => 'Once you are approved, we email you when a race needs volunteers.',
+        ];
+
+        // New accounts can't open their application until they verify.
+        if ($this->application->user && ! $this->application->user->hasVerifiedEmail()) {
+            $steps = ['Verify your email' => 'Click the link in our other email, so you can follow your application.'] + $steps;
+        }
+
         return new Content(
-            markdown: 'emails.volunteer.received',
+            view: 'emails.volunteer.received',
+            text: 'emails.volunteer.received_text',
             with: [
-                'application' => $this->application,
+                'details' => array_filter([
+                    'Roles you like'  => implode(', ', $this->application->roleNames()),
+                    'Shirt size'      => $this->application->shirt_size,
+                    'City / Province' => $this->application->city_province,
+                ]),
+                'steps' => $steps,
             ]
         );
     }

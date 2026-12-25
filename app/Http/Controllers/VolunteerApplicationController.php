@@ -2,54 +2,106 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreVolunteerApplicationRequest;
 use App\Mail\VolunteerApplicationReceived;
+use App\Models\User;
 use App\Models\VolunteerApplication;
+use App\Models\VolunteerRole;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 
 class VolunteerApplicationController extends Controller
 {
-    public function store(Request $request)
+    /** The public landing page. */
+    public function index(Request $request)
     {
-        $validated = $request->validate([
-            'full_name'                  => 'required|string|max:255',
-            'email'                      => 'required|email|max:255',
-            'mobile_number'              => 'required|string|max:50',
-            'city_province'              => 'required|string|max:255',
-            'shirt_size'                 => 'required|string|max:10',
-            'preferred_hours'            => 'required|string|max:255',
-            'available_dates'            => 'required|array|min:1',
-            'available_dates.*'          => 'string|max:255',
-            'running_experience'         => 'required|array|min:1',
-            'running_experience.*'       => 'string|max:255',
-            'years_running'              => 'required|string|max:255',
-            'longest_trail_run'          => 'nullable|string|max:255',
-            'longest_distance'           => 'nullable|string|max:255',
-            'previous_event_experience'  => 'nullable|array',
-            'previous_event_experience.*' => 'string|max:255',
-            'previous_volunteer_roles'   => 'nullable|array',
-            'previous_volunteer_roles.*' => 'string|max:255',
-            'previous_roles_other'       => 'nullable|string|max:255',
-            'skills_certifications'      => 'nullable|array',
-            'skills_certifications.*'    => 'string|max:255',
-            'physical_readiness'         => 'nullable|array',
-            'physical_readiness.*'       => 'string|max:255',
-            'preferred_role'             => 'required|string|max:255',
-            'preferred_role_other'       => 'nullable|string|max:255',
-            'consent_shift'              => 'accepted',
-            'consent_benefits'           => 'accepted',
-            'consent_alt_role'           => 'boolean',
+        return view('volunteer.index', [
+            'roles'      => VolunteerRole::active()->get(['id', 'name', 'category', 'description']),
+            'hasApplied' => (bool) $request->user()?->volunteerApplications()->exists(),
         ]);
+    }
 
-        $application = VolunteerApplication::create($validated);
+    public function create(Request $request)
+    {
+        $user = $request->user();
+        $roles = VolunteerRole::active()->get(['id', 'name']);
 
-        // A mail-provider outage must never block someone's application from saving
-        try {
-            Mail::to($application->email)->send(new VolunteerApplicationReceived($application));
-        } catch (\Throwable $e) {
-            report($e);
+        return view('volunteer.apply', [
+            'roles'              => $roles,
+            // Set when they came from "Apply for this role" on the landing page.
+            'pickedRole'         => $roles->firstWhere('id', $request->query('role')),
+            'options'            => config('volunteer.options'),
+            'current'            => $user?->volunteerApplications()->current()->latest()->first(),
+            // Saves returning volunteers from typing their contact details again.
+            'last'               => $user?->volunteerApplications()->latest()->first(),
+        ]);
+    }
+
+    /** Saves the application and, for someone new, the volunteer account it belongs to. */
+    public function store(StoreVolunteerApplicationRequest $request)
+    {
+        $data = $request->validated();
+        $isNew = ! $request->user();
+
+        [$user, $application] = DB::transaction(function () use ($request, $data) {
+            $user = $request->user() ? $this->returningUser($request->user()) : $this->newVolunteer($data);
+
+            $application = new VolunteerApplication(Arr::except($data, ['full_name', 'email', 'password', 'preferred_roles']));
+            $application->fill(['full_name' => $user->name, 'email' => $user->email]);
+            $application->user()->associate($user);
+            $application->save();
+            $application->preferredRoles()->attach($data['preferred_roles']);
+
+            return [$user, $application];
+        });
+
+        if ($isNew) {
+            Auth::login($user);
+            $request->session()->regenerate();
         }
 
-        return response()->json(['status' => 'created']);
+        // A mail outage must never lose an application. They can resend the verification link later.
+        if ($isNew) {
+            rescue(fn () => event(new Registered($user)));
+        }
+        rescue(fn () => Mail::to($user->email)->send(new VolunteerApplicationReceived($application)));
+
+        return response()->json(['status' => 'created', 'verify_email' => ! $user->hasVerifiedEmail()]);
+    }
+
+    private function newVolunteer(array $data): User
+    {
+        $user = new User(['name' => $data['full_name'], 'email' => $data['email'], 'password' => $data['password']]);
+        $user->role = 'volunteer';
+        $user->save();
+
+        return $user;
+    }
+
+    private function returningUser(User $user): User
+    {
+        // Locked so a double click can't create two applications.
+        $user = User::lockForUpdate()->findOrFail($user->id);
+
+        if ($current = $user->volunteerApplications()->current()->first()) {
+            throw ValidationException::withMessages([
+                'application' => $current->isOpen()
+                    ? 'You already have an application under review.'
+                    : 'You are already a RiCON volunteer.',
+            ]);
+        }
+
+        // A plain account becomes a volunteer.
+        if ($user->role === 'user') {
+            $user->role = 'volunteer';
+            $user->save();
+        }
+
+        return $user;
     }
 }

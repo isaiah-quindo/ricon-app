@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureAdmin::class,
         ]);
+        $middleware->redirectUsersTo(fn ($request) => $request->user()->homePath());
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

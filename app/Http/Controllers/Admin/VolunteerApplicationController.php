@@ -2,16 +2,23 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\VolunteerApplicationStatus;
 use App\Http\Controllers\Controller;
+use App\Mail\VolunteerApplicationApproved;
+use App\Mail\VolunteerApplicationDeclined;
 use App\Models\VolunteerApplication;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 class VolunteerApplicationController extends Controller
 {
     public function index(Request $request)
     {
-        $applications = VolunteerApplication::query()
+        $applications = VolunteerApplication::with(['preferredRoles', 'reviewer'])
             ->when($request->search, fn($q) => $q->search($request->search))
+            ->when($this->statusFilter($request), fn($q, $status) => $q->where('status', $status))
             ->when(true, function ($q) use ($request) {
                 $sortable = ['full_name', 'email', 'created_at'];
                 $sort = in_array($request->sort, $sortable) ? $request->sort : 'created_at';
@@ -30,14 +37,158 @@ class VolunteerApplicationController extends Controller
     public function show(VolunteerApplication $volunteerApplication)
     {
         return view('admin.volunteer_applications.show', [
-            'application' => $volunteerApplication,
+            'application' => $volunteerApplication->load(['preferredRoles', 'reviewer']),
         ]);
+    }
+
+    public function approve(Request $request, VolunteerApplication $volunteerApplication): RedirectResponse
+    {
+        if (! $this->decide($request, $volunteerApplication, VolunteerApplicationStatus::Approved)) {
+            return $this->alreadyDecided($volunteerApplication);
+        }
+
+        return $this->emailDecision($volunteerApplication, "{$volunteerApplication->full_name} is now a volunteer.");
+    }
+
+    /** The decline page: an optional note beside a preview of the email. */
+    public function decline(VolunteerApplication $volunteerApplication)
+    {
+        if (! $volunteerApplication->isOpen()) {
+            return $this->alreadyDecided($volunteerApplication);
+        }
+
+        $mail = new VolunteerApplicationDeclined($volunteerApplication);
+
+        return view('admin.volunteer_applications.decline', [
+            'application' => $volunteerApplication,
+            'subject'     => $mail->envelope()->subject,
+            'preview'     => $mail->render(),
+        ]);
+    }
+
+    public function previewDecline(Request $request, VolunteerApplication $volunteerApplication)
+    {
+        // Set on the model for this preview only. Nothing is saved.
+        $volunteerApplication->decision_note = $this->declineNote($request);
+
+        return response((new VolunteerApplicationDeclined($volunteerApplication))->render());
+    }
+
+    public function sendDecline(Request $request, VolunteerApplication $volunteerApplication): RedirectResponse
+    {
+        $note = $this->declineNote($request);
+
+        if (! $this->decide($request, $volunteerApplication, VolunteerApplicationStatus::Declined, ['decision_note' => $note])) {
+            return $this->alreadyDecided($volunteerApplication);
+        }
+
+        return $this->emailDecision($volunteerApplication, "{$volunteerApplication->full_name}'s application is declined.");
+    }
+
+    public function resendEmail(VolunteerApplication $volunteerApplication): RedirectResponse
+    {
+        abort_if($volunteerApplication->isOpen(), 404);
+
+        return $this->emailDecision($volunteerApplication);
+    }
+
+    /** Undoes a decision, so it can be made again. Sends no email. */
+    public function reopen(VolunteerApplication $volunteerApplication): RedirectResponse
+    {
+        $error = DB::transaction(function () use ($volunteerApplication) {
+            // Applying locks the same account, so a new application can't slip in while this one reopens.
+            $volunteerApplication->user()->lockForUpdate()->first();
+            $current = VolunteerApplication::lockForUpdate()->findOrFail($volunteerApplication->id);
+
+            if ($current->isOpen()) {
+                return 'Nothing changed. This application is already open.';
+            }
+
+            if ($current->user_id && VolunteerApplication::current()->where('user_id', $current->user_id)->whereKeyNot($current->id)->exists()) {
+                return 'This volunteer has applied again since. Review their newer application instead.';
+            }
+
+            $current->forceFill([
+                'status'              => VolunteerApplicationStatus::Received,
+                'reviewed_by'         => null,
+                'reviewed_at'         => null,
+                'decision_note'       => null,
+                'decision_emailed_at' => null,
+            ])->save();
+
+            return null;
+        });
+
+        return redirect()->route('admin.volunteer-applications.show', $volunteerApplication)->with(
+            $error ? 'error' : 'success',
+            $error ?? "{$volunteerApplication->full_name}'s application is open again. No email was sent."
+        );
+    }
+
+    /** Records a decision. Returns false if it was already made, by a double click or another admin. */
+    private function decide(Request $request, VolunteerApplication $application, VolunteerApplicationStatus $status, array $extra = []): bool
+    {
+        return DB::transaction(function () use ($request, $application, $status, $extra) {
+            $current = VolunteerApplication::lockForUpdate()->findOrFail($application->id);
+
+            if (! $current->isOpen()) {
+                return false;
+            }
+
+            $current->forceFill($extra + [
+                'status'      => $status,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+            ])->save();
+
+            $application->refresh();
+
+            return true;
+        });
+    }
+
+    /** The decision is already saved here, so a mail outage only means sending again later. */
+    private function emailDecision(VolunteerApplication $application, string $message = ''): RedirectResponse
+    {
+        $sent = rescue(function () use ($application) {
+            Mail::to($application->email)->send($application->status === VolunteerApplicationStatus::Approved
+                ? new VolunteerApplicationApproved($application)
+                : new VolunteerApplicationDeclined($application));
+
+            $application->forceFill(['decision_emailed_at' => now()])->save();
+
+            return true;
+        }, false);
+
+        return redirect()->route('admin.volunteer-applications.show', $application)->with(
+            $sent ? 'success' : 'error',
+            trim($message . ($sent ? " Email sent to {$application->email}." : ' The email could not be sent. Try sending it again from this page.'))
+        );
+    }
+
+    private function alreadyDecided(VolunteerApplication $application): RedirectResponse
+    {
+        $status = strtolower($application->fresh()->status->name);
+
+        return redirect()->route('admin.volunteer-applications.show', $application)
+            ->with('error', "Nothing changed. This application is already {$status}.");
+    }
+
+    private function declineNote(Request $request): ?string
+    {
+        return $request->validate(['decision_note' => ['nullable', 'string', 'max:1000']])['decision_note'] ?? null;
+    }
+
+    private function statusFilter(Request $request): ?VolunteerApplicationStatus
+    {
+        return is_string($request->status) ? VolunteerApplicationStatus::tryFrom($request->status) : null;
     }
 
     public function export(Request $request)
     {
-        $applications = VolunteerApplication::query()
+        $applications = VolunteerApplication::with(['preferredRoles', 'reviewer'])
             ->when($request->search, fn($q) => $q->search($request->search))
+            ->when($this->statusFilter($request), fn($q, $status) => $q->where('status', $status))
             ->latest()
             ->get();
 
@@ -52,8 +203,9 @@ class VolunteerApplicationController extends Controller
                 'running_experience', 'years_running', 'longest_trail_run', 'longest_distance',
                 'previous_event_experience', 'previous_volunteer_roles', 'previous_roles_other',
                 'skills_certifications', 'physical_readiness',
-                'preferred_role', 'preferred_role_other',
-                'consent_shift', 'consent_benefits', 'consent_alt_role', 'submitted_at',
+                'preferred_roles',
+                'consent_shift', 'consent_benefits', 'consent_alt_role',
+                'motivation', 'contribution', 'heard_from', 'placement_notes', 'status', 'reviewed_by', 'reviewed_at', 'submitted_at',
             ]);
 
             foreach ($applications as $application) {
@@ -75,11 +227,17 @@ class VolunteerApplicationController extends Controller
                     $application->previous_roles_other,
                     implode('; ', $application->skills_certifications ?? []),
                     implode('; ', $application->physical_readiness ?? []),
-                    $application->preferred_role,
-                    $application->preferred_role_other,
+                    implode('; ', $application->roleNames()),
                     $application->consent_shift ? 'yes' : 'no',
                     $application->consent_benefits ? 'yes' : 'no',
                     $application->consent_alt_role ? 'yes' : 'no',
+                    $application->motivation,
+                    $application->contribution,
+                    $application->heard_from,
+                    $application->placement_notes,
+                    $application->status->value,
+                    $application->reviewer?->name,
+                    $application->reviewed_at?->toDateTimeString(),
                     $application->created_at->toDateTimeString(),
                 ]);
             }

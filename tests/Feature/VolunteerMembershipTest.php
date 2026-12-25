@@ -11,62 +11,31 @@ class VolunteerMembershipTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function validPayload(array $overrides = []): array
+    private function membership(array $overrides = []): VolunteerMembership
     {
-        return array_merge([
+        return VolunteerMembership::create(array_merge([
             'full_name'        => 'Juan Dela Cruz',
             'email'            => 'volunteer@example.com',
             'mobile_number'    => '09171234567',
             'orientation_date' => '2026-10-22',
             'gcash_reference'  => '1234 5678 9012',
-            'consent'          => true,
-        ], $overrides);
+        ], $overrides));
     }
 
-    public function test_membership_page_shows_steps_and_qr(): void
+    public function test_the_old_fee_page_redirects_to_the_volunteer_page(): void
     {
-        $this->get('/programs/volunteer/membership')
-            ->assertOk()
-            ->assertSee('Choose Your Orientation Date')
-            ->assertSee('October 17, 2026')
-            ->assertSee('images/volunteer/membership-gcash-qr.jpg')
-            ->assertSee('Confirm Membership');
-    }
-
-    public function test_membership_confirmation_is_saved(): void
-    {
-        $this->postJson('/programs/volunteer/membership', $this->validPayload())
-            ->assertOk()
-            ->assertJson(['status' => 'created']);
-
-        $membership = VolunteerMembership::sole();
-        $this->assertSame('Juan Dela Cruz', $membership->full_name);
-        $this->assertSame('2026-10-22', $membership->orientation_date->toDateString());
-        $this->assertSame('1234 5678 9012', $membership->gcash_reference);
-    }
-
-    public function test_membership_requires_consent_valid_date_and_reference(): void
-    {
-        $this->postJson('/programs/volunteer/membership', $this->validPayload([
-            'consent'          => false,
-            'orientation_date' => '2026-10-11',
-            'gcash_reference'  => '',
-        ]))
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['consent', 'orientation_date', 'gcash_reference']);
-
-        $this->assertSame(0, VolunteerMembership::count());
+        $this->get('/programs/volunteer/membership')->assertRedirect('/volunteer');
     }
 
     public function test_admin_sees_filters_and_exports_memberships(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->postJson('/programs/volunteer/membership', $this->validPayload());
-        $this->postJson('/programs/volunteer/membership', $this->validPayload([
+        $this->membership();
+        $this->membership([
             'full_name'        => 'Maria Santos',
             'orientation_date' => '2026-10-17',
             'gcash_reference'  => '9999 8888 7777',
-        ]));
+        ]);
 
         $this->actingAs($admin)
             ->get('/admin/volunteer-memberships')

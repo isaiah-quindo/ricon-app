@@ -41,7 +41,9 @@
     <!-- End Meta Pixel Code -->
 </head>
 
-<body class="bg-[#0a0a0a] text-white font-sans antialiased">
+{{-- Pages are dark unless they set @section('theme', 'light'). The light header styles are in app.css. --}}
+@php($isLight = trim($__env->yieldContent('theme')) === 'light')
+<body class="{{ $isLight ? 'theme-light bg-white text-gray-900' : 'bg-[#0a0a0a] text-white' }} font-sans antialiased">
 
     {{-- ======================================================== --}}
     {{-- NAVIGATION --}}
@@ -54,7 +56,7 @@
             <div class="flex items-center justify-between h-16">
 
                 <a href="/" class="flex items-center gap-2">
-                    <img src="/ricon-logo.svg" alt="Ricon">
+                    <img src="{{ $isLight ? '/ricon-logo-dark.svg' : '/ricon-logo.svg' }}" alt="Ricon">
                 </a>
 
                 <div class="hidden md:flex items-center gap-8">
@@ -212,7 +214,8 @@
                 <div class="flex flex-wrap items-center gap-6 text-sm text-gray-400">
                     <a href="/#race-categories" class="hover:text-white transition-colors">Race Categories</a>
                     <a href="{{ route('shop.index') }}" class="hover:text-white transition-colors">Shop</a>
-                    <a href="{{ route('live.index') }}" class="hover:text-white transition-colors">Live Tracking</a>
+                    {{-- Hidden for now. The page still works at /live. --}}
+                    {{-- <a href="{{ route('live.index') }}" class="hover:text-white transition-colors">Live Tracking</a> --}}
                     <a href="{{ route('training.landing') }}" class="hover:text-white transition-colors">Training</a>
                     <a href="{{ route('rules') }}" class="hover:text-white transition-colors">Rules & Guidelines</a>
                     <a href="{{ route('faqs') }}" class="hover:text-white transition-colors">FAQs</a>

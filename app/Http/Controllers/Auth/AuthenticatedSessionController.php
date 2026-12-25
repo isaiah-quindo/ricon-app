@@ -28,14 +28,8 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        $user = Auth::user();
-
-        if ($user->role === 'admin') {
-            return redirect()->intended(route('admin.dashboard'));
-        }
-
-        return redirect('/');
-
+        // Intended first, so an email verification link still works after logging in.
+        return redirect()->intended(Auth::user()->homePath());
     }
 
     /**
@@ -49,6 +43,7 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        // The volunteer form sends people back to it, so they can apply with another account.
+        return redirect($request->input('next') === 'volunteer.apply' ? route('volunteer.apply') : '/');
     }
 }

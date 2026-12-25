@@ -9,3 +9,13 @@
 }
 
 [x-cloak] { display: none !important; }
+
+/* Header on light pages. The markup in layouts/public is written for dark pages, so recolour it here. */
+.theme-light > nav { background-color: #fff !important; border-color: #e5e7eb !important; }
+.theme-light > nav a,
+.theme-light > nav button { color: #374151; }
+.theme-light > nav a:hover,
+.theme-light > nav button:hover { color: #c2410c; }
+.theme-light > nav .bg-\[\#111111\] { background-color: #fff; border-color: #e5e7eb; }
+.theme-light > nav .bg-\[\#111111\] a:hover { background-color: #f9fafb; }
+.theme-light > nav .border-white\/10 { border-color: #e5e7eb; }

@@ -16,7 +16,8 @@ use App\Http\Controllers\Admin\GrantApplicationController as AdminGrantApplicati
 use App\Http\Controllers\Admin\VolunteerApplicationController as AdminVolunteerApplicationController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\VolunteerApplicationController;
-use App\Http\Controllers\VolunteerMembershipController;
+use App\Http\Controllers\VolunteerPortalController;
+use App\Http\Controllers\Admin\VolunteerController as AdminVolunteerController;
 use App\Http\Controllers\Admin\VolunteerMembershipController as AdminVolunteerMembershipController;
 use App\Http\Controllers\QuizLeadController;
 use App\Http\Controllers\Admin\ShuttleRsvpController as AdminShuttleRsvpController;
@@ -52,14 +53,8 @@ Route::prefix('programs')->name('programs.')->group(function () {
     Route::post('/tgc100-grant', [GrantApplicationController::class, 'store'])
         ->middleware('throttle:10,1')->name('tgc100-grant.store');
 
-    Route::get('/volunteer', fn() => view('programs.volunteer'))->name('volunteer');
-    Route::post('/volunteer', [VolunteerApplicationController::class, 'store'])
-        ->middleware('throttle:10,1')->name('volunteer.store');
-
-    // Shortlisted volunteers land here from their invite; intentionally not in the top nav
-    Route::get('/volunteer/membership', [VolunteerMembershipController::class, 'create'])->name('volunteer.membership');
-    Route::post('/volunteer/membership', [VolunteerMembershipController::class, 'store'])
-        ->middleware('throttle:10,1')->name('volunteer.membership.store');
+    // The old volunteer fee page was sent out in invites, so keep that link working.
+    Route::redirect('/volunteer/membership', '/volunteer');
 });
 
 Route::prefix('race-category')->name('race-category.')->group(function () {
@@ -109,6 +104,21 @@ Route::prefix('training')->name('training.')->group(function () {
     Route::post('/resend', [TrainingProgramController::class, 'resend'])
         ->middleware('throttle:5,1')->name('resend');
     Route::get('/p/{token}', [TrainingProgramController::class, 'show'])->name('program');
+});
+
+// ----------------------------------------------------------
+// Volunteers: public landing page and application, then their own dashboard
+// ----------------------------------------------------------
+
+Route::prefix('volunteer')->name('volunteer.')->group(function () {
+    Route::get('/', [VolunteerApplicationController::class, 'index'])->name('index');
+    Route::get('/apply', [VolunteerApplicationController::class, 'create'])->name('apply');
+    Route::post('/apply', [VolunteerApplicationController::class, 'store'])
+        ->middleware('throttle:10,1')->name('apply.store');
+
+    // Any account with a verified email. Shows that account's own records only.
+    Route::get('/dashboard', VolunteerPortalController::class)
+        ->middleware(['auth', 'verified'])->name('dashboard');
 });
 
 // ----------------------------------------------------------
@@ -168,10 +178,19 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     });
 
     // Volunteer applications
+    Route::get('/volunteers', [AdminVolunteerController::class, 'index'])->name('volunteers.index');
+    Route::get('/volunteers/export', [AdminVolunteerController::class, 'export'])->name('volunteers.export');
+
     Route::prefix('volunteer-applications')->name('volunteer-applications.')->group(function () {
         Route::get('/', [AdminVolunteerApplicationController::class, 'index'])->name('index');
         Route::get('/export', [AdminVolunteerApplicationController::class, 'export'])->name('export');
         Route::get('/{volunteerApplication}', [AdminVolunteerApplicationController::class, 'show'])->name('show');
+        Route::post('/{volunteerApplication}/approve', [AdminVolunteerApplicationController::class, 'approve'])->name('approve');
+        Route::get('/{volunteerApplication}/decline', [AdminVolunteerApplicationController::class, 'decline'])->name('decline');
+        Route::post('/{volunteerApplication}/decline', [AdminVolunteerApplicationController::class, 'sendDecline'])->name('sendDecline');
+        Route::post('/{volunteerApplication}/decline/preview', [AdminVolunteerApplicationController::class, 'previewDecline'])->name('previewDecline');
+        Route::post('/{volunteerApplication}/resend-email', [AdminVolunteerApplicationController::class, 'resendEmail'])->name('resendEmail');
+        Route::post('/{volunteerApplication}/reopen', [AdminVolunteerApplicationController::class, 'reopen'])->name('reopen');
     });
 
     // Volunteer membership fee confirmations
