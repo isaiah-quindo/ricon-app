@@ -48,6 +48,7 @@ use App\Http\Controllers\Admin\LiveTrackingController as AdminLiveTrackingContro
 Route::get('/', [RaceController::class, 'home'])->name('home');
 Route::get('/about', fn() => view('about'))->name('about');
 Route::get('/partners', fn() => view('partners'))->name('partners');
+Route::view('/changelog', 'changelog')->name('changelog');
 
 Route::prefix('shop')->name('shop.')->group(function () {
     Route::get('/', [ShopController::class, 'index'])->name('index');

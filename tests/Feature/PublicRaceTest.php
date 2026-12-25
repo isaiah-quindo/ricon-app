@@ -139,4 +139,9 @@ class PublicRaceTest extends TestCase
             ->post(route('admin.races.store'), ['name' => 'TGC100 2026', 'starts_on' => '2027-01-01', 'contact_email' => 'race@example.com'])
             ->assertSessionHasErrors('slug');
     }
+
+    public function test_changelog_lists_each_version(): void
+    {
+        $this->get('/changelog')->assertOk()->assertSeeInOrder(['v2.0', 'December 25, 2026', 'Races', 'Volunteers']);
+    }
 }
