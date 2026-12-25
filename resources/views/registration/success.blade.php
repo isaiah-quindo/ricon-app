@@ -4,13 +4,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Registration Submitted — {{ config('app.name', 'Ricon') }} Ultra Trail</title>
+    <title>Registration Submitted | {{ $race->name }}</title>
     <!-- Facebook Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ url()->current() }}">
     <meta property="og:site_name" content="RICON">
-    <meta property="og:title" content="Registration Submitted — The Great Cordillera 100 Ultra Trail">
-    <meta property="og:description" content="Your registration for The Great Cordillera 100 Ultra Trail has been submitted. We will review your payment and confirm your spot soon.">
+    <meta property="og:title" content="Registration submitted for {{ $race->name }}">
+    <meta property="og:description" content="Your registration for {{ $race->name }} has been submitted. We will review your payment and confirm your spot soon.">
     <meta property="og:image" content="{{ asset('images/facebook-image.png') }}">
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700,800&display=swap" rel="stylesheet" />
@@ -78,7 +78,7 @@
             </div>
 
             <div class="flex flex-col sm:flex-row gap-3 justify-center">
-                <a href="{{ route('registration.create') }}"
+                <a href="{{ route('registration.create', $race) }}"
                     class="px-5 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors">
                     Register Another
                 </a>
@@ -89,7 +89,7 @@
             </div>
 
             <p class="text-xs text-gray-400 mt-8">
-                The Great Cordillera 100 Ultra Trail &copy; {{ date('Y') }}
+                {{ $race->name }} &copy; {{ date('Y') }}
             </p>
         </div>
     </div>

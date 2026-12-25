@@ -38,10 +38,10 @@ class VolunteerMembership extends Model
     public function scopeSearch($query, string $term)
     {
         return $query->where(function ($q) use ($term) {
-            $q->where('full_name', 'like', "%{$term}%")
-              ->orWhere('email', 'like', "%{$term}%")
-              ->orWhere('mobile_number', 'like', "%{$term}%")
-              ->orWhere('gcash_reference', 'like', "%{$term}%");
+            $q->whereLike('full_name', "%{$term}%")
+              ->orWhereLike('email', "%{$term}%")
+              ->orWhereLike('mobile_number', "%{$term}%")
+              ->orWhereLike('gcash_reference', "%{$term}%");
         });
     }
 }

@@ -57,6 +57,18 @@ class RegistrationGroup extends Model
         return $this->hasMany(Registration::class);
     }
 
+    /** A group registers for one race, so any member tells which. */
+    public function race(): ?Race
+    {
+        return $this->registrations()->with('raceCategory.race')->first()?->raceCategory?->race;
+    }
+
+    /** Null means every race. */
+    public function scopeForRace($query, ?Race $race)
+    {
+        return $query->when($race, fn ($q) => $q->whereHas('registrations', fn ($r) => $r->forRace($race)));
+    }
+
     public function discountCode()
     {
         return $this->belongsTo(DiscountCode::class);

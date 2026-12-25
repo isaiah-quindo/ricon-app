@@ -16,7 +16,7 @@
 @endphp
 
 <script type="application/json" id="race-categories-data">
-    {!! json_encode($categories->map(fn($c) => ['id' => $c->id, 'name' => $c->name, 'distance_km' => $c->distance_km, 'price' => (float) $c->price])->values()) !!}
+    {!! json_encode($categories->map(fn($c) => ['id' => $c->id, 'name' => $c->name, 'distance_km' => $c->distance_km, 'price' => $c->priceAt($pricedAt)])->values()) !!}
 </script>
 
 <script type="application/json" id="registration-bootstrap">
@@ -79,6 +79,7 @@
             sizeGuideOpen: false,
             submitting: false,
             showWaiver: false,
+            showRules: false,
             minParticipants: boot.minParticipants,
             maxParticipants: boot.maxParticipants,
             allowDiscountCode: boot.allowDiscountCode,
@@ -443,7 +444,7 @@
 
                 this.discountChecking = true;
                 try {
-                    const res = await fetch("{{ route('registration.validateDiscount') }}", {
+                    const res = await fetch("{{ route('registration.validateDiscount', $race) }}", {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -454,6 +455,7 @@
                             code: this.discount_code,
                             race_category_id: this.participants[0]?.race_category_id,
                             email: this.participants[0]?.email || null,
+                            quoted_at: document.querySelector('[name=quoted_at]').value,
                         }),
                     });
                     const json = await res.json();

@@ -30,7 +30,9 @@ php artisan migrate:fresh --seed
 
 ## Architecture
 
-**Ricon** is a Laravel 13 event registration app for an ultra trail running race. Participants register publicly; admins approve/reject via a protected panel.
+**Ricon** is a Laravel 13 event registration app for trail running races. Each race has its own categories, registration form, payment details, waiver and rules. Participants register publicly; admins approve/reject via a protected panel.
+
+The home page, category pages, handbook, live tracking, training, grant and shop are still specific to The Great Cordillera 100 (TGC 100).
 
 ### Status Flow
 `pending` → `payment_submitted` → `approved` / `rejected`
@@ -38,21 +40,26 @@ php artisan migrate:fresh --seed
 On approval, `Registration::assignBibNumber()` auto-assigns the next sequential bib within the race category, starting from `race_categories.bib_start_number`. The formatted bib (e.g. `100-001`) is via `getFormattedBibAttribute()`.
 
 ### Models & Key Fields
-- **RaceCategory** — `slug`, `price`, `max_slots`, `bib_start_number`, `is_active`. Only active categories appear on the public registration form.
+- **Race** — one event. `slug` (fixed after creation), dates, `status` (`draft`/`open`/`closed`, `App\Enums\RaceStatus`), optional registration open/close times, payment details, Markdown `waiver` and `rules`. `isRegistrationOpen()` decides public access; admins can always use the form. The waiver locks after the first registration. Admin times are typed in `Race::TIMEZONE` and stored in UTC.
+- **RaceCategory** — belongs to a `Race`; `slug` is unique within the race and fixed after creation (live tracking looks it up). `price` (regular fee), `early_birds` (JSON list of `{price, ends_at}`), `late_price`, `late_starts_at`, `max_slots`, `bib_start_number`, `is_active`. Only active categories appear on the public registration form. Always get the fee from `priceAt($time)`, never `price` directly.
+- A registration's race comes from its category; there is no `race_id` on registrations. Filter with the `forRace(?Race)` scope.
 - **Registration** — UUID PK. Belongs to `RaceCategory` and has one `PaymentProof`. Status tracked via `status` column. `reviewed_by` FK to `users`.
+- **DiscountCode** — covers either every race (`all_races`, including future categories) or chosen categories within one race. Check with `appliesTo($categoryId)`, never the pivot directly.
 - **PaymentProof** — image stored on AWS S3 (`payment_proofs/` directory), status: `pending/verified/rejected`.
 - **User** — admin-only accounts. Role checked via `role === 'admin'` in `EnsureAdmin` middleware.
 
 ### Routes
-- **Public:** `/`, `/rules`, `/about`, `/race-category/{slug}`, `/register` (GET/POST), `/register/group`, `/register/success` (`/register-secret/*` redirects to `/register/*`)
-- **Admin** (`auth` + `EnsureAdmin` middleware, prefix `/admin`): dashboard, registrations index/show/approve/reject/bib/export, race-categories CRUD
+- **Public:** `/`, `/rules`, `/about`, `/race-category/{slug}`, `/register` (goes to the open race, or lists them), `/register/{race}` (GET/POST), `/register/{race}/group`, `/register/{race}/success` (`/register-admin` redirects to `/register`)
+- **Admin** (`auth` + `EnsureAdmin` middleware, prefix `/admin`): dashboard, registrations index/show/approve/reject/bib/export, races CRUD and status, `/races/{race}/registrations` and `/races/{race}/registration-groups` (tabs inside a race, same controllers as the all-races lists), race-categories (created under a race)
 - **Auth** (`routes/auth.php`): login at `/login`, registration at `/user-register`
 
 ### Controllers
 - `RegistrationController` — public form create/store/success; `store()` uploads payment proof to S3
 - `Admin\RegistrationController` — index (filterable by category/status/shirt_size/sex/age_group), approve/reject (sends email via `RegistrationApproved`/`RegistrationRejected` Mailables), CSV export
-- `Admin\RaceCategoryController` — full CRUD
-- `Admin\DashboardController` — aggregate stats
+- `Admin\RaceController` — races CRUD, open/close; `show` is the race's Overview tab (stat cards)
+- `Admin\RaceCategoryController` — the race's Categories tab, create/edit/delete; deleting is blocked once a category has registrations
+- `Admin\VolunteerController` — the list of accepted volunteers (approved applications). Deciding on them is `Admin\VolunteerApplicationController`
+- `Admin\DashboardController` — across all races: what needs attention, open races, revenue. One race's numbers belong on its Overview tab
 
 ### Views & Frontend
 - **Admin views** extend `layouts/admin.blade.php`

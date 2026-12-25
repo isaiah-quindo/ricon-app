@@ -242,16 +242,16 @@ class AdminChangeCategoryTest extends TestCase
         $this->assertSame($this->sixty->id, $runner->fresh()->race_category_id);
     }
 
-    public function test_dashboard_revenue_reflects_the_upgrade(): void
+    public function test_race_revenue_reflects_the_upgrade(): void
     {
         $runner = $this->runner($this->sixty, 4);
 
         $this->move($runner, $this->hundred, 1000);
 
-        $response = $this->actingAs($this->admin())->get(route('admin.dashboard'))->assertOk();
+        $response = $this->actingAs($this->admin())->get(route('admin.races.show', $this->hundred->race_id))->assertOk();
 
         $this->assertEquals(2000, $response->viewData('stats')['revenue']);
-        $byCategory = $response->viewData('byCategory')->keyBy('id');
+        $byCategory = $response->viewData('categories')->keyBy('id');
         $this->assertEquals(2000, $byCategory[$this->hundred->id]->approved_revenue);
         $this->assertEquals(0, $byCategory[$this->sixty->id]->approved_revenue ?? 0);
     }

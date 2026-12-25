@@ -37,7 +37,7 @@
                 <template x-if="participants.length === 1">
                     <span>I agree to the</span>
                 </template>
-                <a href="/rules" target="_blank" class="font-semibold text-orange-500 underline">Rules and Conditions</a>
+                <button type="button" @click.prevent="showRules = true" class="font-semibold text-orange-500 underline underline-offset-2 hover:text-orange-600 transition-colors">Rules and Conditions</button>
                 of this race, including race rules, cutoff times, and disqualification policies.
             </span>
         </label>

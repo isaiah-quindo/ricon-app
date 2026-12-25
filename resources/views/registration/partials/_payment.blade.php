@@ -15,46 +15,27 @@
             </p>
         </div>
 
-        {{-- Temporary: GoTyme InstaPay QR while the RCBC account below is hidden. --}}
         <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 text-sm">
-            <p class="font-semibold text-gray-800 mb-3">Scan to Pay (InstaPay)</p>
-            <img src="{{ asset('images/payment/gotyme-qr.png') }}" alt="GoTyme Bank InstaPay QR code"
+            @if($race->payment_qr_url)
+            <p class="font-semibold text-gray-800 mb-3">Scan to Pay</p>
+            <img src="{{ $race->payment_qr_url }}" alt="{{ $race->payment_bank }} payment QR code"
                 class="w-full max-w-xs mx-auto rounded-lg mb-4">
+            @endif
             <dl class="space-y-2">
                 <div>
                     <dt class="text-gray-500 text-xs">Bank</dt>
-                    <dd class="font-medium text-gray-800">GoTyme Bank</dd>
+                    <dd class="font-medium text-gray-800">{{ $race->payment_bank }}</dd>
                 </div>
                 <div>
                     <dt class="text-gray-500 text-xs">Account Name</dt>
-                    <dd class="font-medium text-gray-800">Don Antonio Marcelo T. Santillan</dd>
+                    <dd class="font-medium text-gray-800">{{ $race->payment_account_name }}</dd>
                 </div>
                 <div>
                     <dt class="text-gray-500 text-xs">Account Number</dt>
-                    <dd class="font-medium text-gray-800 tracking-wider">0107 7375 4218</dd>
+                    <dd class="font-medium text-gray-800 tracking-wider">{{ $race->payment_account_number }}</dd>
                 </div>
             </dl>
         </div>
-
-        {{-- RCBC details hidden for now. Restore by removing this Blade comment wrapper.
-        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 text-sm">
-            <p class="font-semibold text-gray-800 mb-3">Bank Transfer</p>
-            <dl class="space-y-2">
-                <div>
-                    <dt class="text-gray-500 text-xs">Bank</dt>
-                    <dd class="font-medium text-gray-800">Rizal Commercial Banking Corporation (RCBC)</dd>
-                </div>
-                <div>
-                    <dt class="text-gray-500 text-xs">Account Name</dt>
-                    <dd class="font-medium text-gray-800">RiCON</dd>
-                </div>
-                <div>
-                    <dt class="text-gray-500 text-xs">Account Number</dt>
-                    <dd class="font-medium text-gray-800 tracking-wider">7-591-41115-4</dd>
-                </div>
-            </dl>
-        </div>
-        --}}
 
         <div>
             <label for="payment_method" class="block text-sm font-medium text-gray-700 mb-1.5">

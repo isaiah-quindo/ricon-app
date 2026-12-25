@@ -58,4 +58,13 @@ class VolunteerMembershipTest extends TestCase
     {
         $this->get('/admin/volunteer-memberships')->assertRedirect('/login');
     }
+
+    public function test_it_is_hidden_from_the_admin_menu(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('All Volunteers')
+            ->assertDontSee('Volunteer Memberships');
+    }
 }

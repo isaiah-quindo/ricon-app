@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\DiscountCode;
+use App\Models\Race;
 use App\Models\RaceCategory;
 use App\Models\Registration;
 use App\Models\User;
@@ -41,18 +42,18 @@ class MultiCategoryDiscountCodeTest extends TestCase
         ]);
 
         // A 100K entrant gets 20% off...
-        $this->post(route('registration.store'), $this->payload(
+        $this->post($this->raceRoute('registration.store'), $this->payload(
             [$this->participant($hundred, 1)],
             ['discount_code' => 'BOTH20']
-        ))->assertRedirectContains(route('registration.success'));
+        ))->assertRedirectContains($this->raceRoute('registration.success'));
 
         $this->assertEquals(5600, Registration::sole()->price_paid);
 
         // ...and so does a 60K entrant, from the same code.
-        $this->post(route('registration.store'), $this->payload(
+        $this->post($this->raceRoute('registration.store'), $this->payload(
             [$this->participant($sixty, 2)],
             ['discount_code' => 'BOTH20']
-        ))->assertRedirectContains(route('registration.success'));
+        ))->assertRedirectContains($this->raceRoute('registration.success'));
 
         $this->assertEquals(4000, Registration::where('email', 'runner2@example.com')->sole()->price_paid);
         $this->assertSame(2, DiscountCode::sole()->used_count);
@@ -65,7 +66,7 @@ class MultiCategoryDiscountCodeTest extends TestCase
 
         DiscountCode::factory()->forCategories($covered)->create(['code' => 'ONLYLONG']);
 
-        $this->post(route('registration.store'), $this->payload(
+        $this->post($this->raceRoute('registration.store'), $this->payload(
             [$this->participant($uncovered, 1)],
             ['discount_code' => 'ONLYLONG']
         ))->assertSessionHasErrors('discount_code');
@@ -78,7 +79,7 @@ class MultiCategoryDiscountCodeTest extends TestCase
         $category = RaceCategory::factory()->priced(3000)->create();
         DiscountCode::factory()->create(['code' => 'ORPHAN']);   // no categories attached
 
-        $this->post(route('registration.store'), $this->payload(
+        $this->post($this->raceRoute('registration.store'), $this->payload(
             [$this->participant($category, 1)],
             ['discount_code' => 'ORPHAN']
         ))->assertSessionHasErrors('discount_code');
@@ -95,7 +96,7 @@ class MultiCategoryDiscountCodeTest extends TestCase
             'discount_percentage' => 10,
         ]);
 
-        $response = $this->postJson(route('registration.validateDiscount'), [
+        $response = $this->postJson($this->raceRoute('registration.validateDiscount'), [
             'code'             => 'TWOCATS',
             'race_category_id' => $a->id,
         ])->assertOk();
@@ -135,6 +136,7 @@ class MultiCategoryDiscountCodeTest extends TestCase
         $this->actingAs($this->admin())
             ->post(route('admin.discount-codes.store'), [
                 'code'                => 'multi25',
+                'race'                => $a->race_id,
                 'race_category_ids'   => [$a->id, $b->id],
                 'discount_percentage' => 25,
                 'is_active'           => 1,
@@ -151,6 +153,7 @@ class MultiCategoryDiscountCodeTest extends TestCase
         $this->actingAs($this->admin())
             ->post(route('admin.discount-codes.store'), [
                 'code'                => 'NOCATS',
+                'race'                => RaceCategory::factory()->create()->race_id,
                 'discount_percentage' => 10,
             ])
             ->assertSessionHasErrors('race_category_ids');
@@ -169,6 +172,7 @@ class MultiCategoryDiscountCodeTest extends TestCase
         $this->actingAs($this->admin())
             ->put(route('admin.discount-codes.update', $code), [
                 'code'                => 'SWAP',
+                'race'                => $c->race_id,
                 'race_category_ids'   => [$c->id],
                 'discount_percentage' => 15,
                 'is_active'           => 1,
@@ -191,7 +195,7 @@ class MultiCategoryDiscountCodeTest extends TestCase
             ->assertOk()
             ->assertSee('TGC 100')
             ->assertSee('TGC60')
-            ->assertDontSee('All categories');
+            ->assertDontSee('All races');
 
         $this->actingAs($this->admin())->get(route('admin.discount-codes.edit', $code))
             ->assertOk()
@@ -199,14 +203,72 @@ class MultiCategoryDiscountCodeTest extends TestCase
             ->assertSee('name="race_category_ids[]"', false);
     }
 
-    public function test_the_index_collapses_full_coverage_into_one_pill(): void
+    public function test_a_code_for_all_races_covers_categories_added_later(): void
     {
-        $categories = RaceCategory::factory()->count(3)->create();
-        DiscountCode::factory()->forCategories($categories)->create(['code' => 'EVERYTHING']);
+        RaceCategory::factory()->create();
 
-        // Listing every category name would be noise once a code covers them all.
-        $this->actingAs($this->admin())->get(route('admin.discount-codes.index'))
-            ->assertOk()
-            ->assertSee('All categories');
+        $this->actingAs($this->admin())
+            ->post(route('admin.discount-codes.store'), [
+                'code'                => 'EVERY10',
+                'race'                => 'all',
+                'discount_percentage' => 10,
+                'is_active'           => 1,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $code = DiscountCode::sole();
+        $this->assertTrue($code->all_races);
+
+        $later = RaceCategory::factory()->priced(2000)->for(Race::factory())->create();
+        $this->assertTrue($code->appliesTo($later->id));
+        $this->assertFalse($code->appliesTo(null));
+
+        $this->postJson(route('registration.validateDiscount', $later->race), [
+            'code' => 'EVERY10', 'race_category_id' => $later->id,
+        ])->assertOk()->assertJsonPath('total', 1800)->assertJsonFragment(['race_category_ids' => $code->raceCategoryIds()]);
+        $this->assertContains($later->id, $code->raceCategoryIds());
+
+        $this->post(route('registration.store', $later->race), $this->payload(
+            [$this->participant($later, 1)],
+            ['discount_code' => 'EVERY10']
+        ))->assertSessionHasNoErrors();
+        $this->assertEquals(1800, Registration::sole()->price_paid);
+
+        $this->get(route('admin.discount-codes.index'))->assertSee('All races');
+        $this->get(route('admin.discount-codes.edit', $code))->assertOk()
+            ->assertSee('<option value="all" selected', false);
+    }
+
+    public function test_a_code_can_be_narrowed_from_all_races_to_one(): void
+    {
+        $category = RaceCategory::factory()->create();
+        $other    = RaceCategory::factory()->for(Race::factory())->create();
+        $code     = DiscountCode::factory()->create(['code' => 'NARROW', 'all_races' => true]);
+
+        $this->actingAs($this->admin())
+            ->put(route('admin.discount-codes.update', $code), [
+                'code'                => 'NARROW',
+                'race'                => $category->race_id,
+                'race_category_ids'   => [$category->id],
+                'discount_percentage' => 10,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertTrue($code->fresh()->appliesTo($category->id));
+        $this->assertFalse($code->fresh()->appliesTo($other->id));
+    }
+
+    public function test_the_race_is_required_and_its_categories_must_belong_to_it(): void
+    {
+        $category = RaceCategory::factory()->create();
+        $other    = RaceCategory::factory()->for(Race::factory())->create();
+        $data     = ['code' => 'WRONG', 'discount_percentage' => 10, 'race_category_ids' => [$other->id]];
+
+        $this->actingAs($this->admin())->post(route('admin.discount-codes.store'), $data)
+            ->assertSessionHasErrors('race');
+        $this->post(route('admin.discount-codes.store'), $data + ['race' => $category->race_id])
+            ->assertSessionHasErrors('race_category_ids.0');
+
+        $this->assertSame(0, DiscountCode::count());
     }
 }

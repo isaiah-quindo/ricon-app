@@ -4,7 +4,9 @@
     $collapsible — group registration collapses cards to keep a long list scannable.
                    Individual registration has a single card that stays open.
 --}}
-@php($collapsible = $collapsible ?? true)
+@php
+$collapsible = $collapsible ?? true;
+@endphp
 
 <div data-participant-card
     class="bg-white rounded-xl border overflow-hidden transition-colors"
@@ -260,7 +262,9 @@
                 <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Race Category</h3>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     @foreach($categories as $cat)
-                    @php($full = $cat->isFull())
+                    @php
+                    $full = $cat->isFull();
+                    @endphp
                     <label class="relative {{ $full ? 'cursor-not-allowed' : 'cursor-pointer' }}">
                         <input type="radio" value="{{ $cat->id }}"
                             x-model="p.race_category_id"
@@ -275,9 +279,27 @@
                                 @if($full)
                                 <span class="text-xs font-semibold uppercase tracking-wider text-gray-600 bg-gray-200 rounded-full px-2 py-0.5 flex-shrink-0">Slots full</span>
                                 @else
-                                <span class="text-base font-bold text-orange-600 flex-shrink-0 pe-5">₱{{ number_format($cat->price, 0) }}</span>
+                                <span class="text-base font-bold text-orange-600 flex-shrink-0 pe-5">
+                                    @if($cat->earlyBirdAt($pricedAt))
+                                    <s class="text-sm font-normal text-gray-500">₱{{ number_format($cat->price, 0) }}</s>
+                                    @endif
+                                    ₱{{ number_format($cat->priceAt($pricedAt), 0) }}
+                                </span>
                                 @endif
                             </div>
+                            @unless($full)
+                            @php
+                            $when = fn ($time) => $time->timezone(\App\Models\Race::TIMEZONE)->format('M j, g:i A');
+                            $early = $cat->earlyBirdAt($pricedAt);
+                            @endphp
+                            @if($early)
+                            <p class="text-xs font-semibold text-green-700 mb-2">Early bird until {{ $when($early['ends_at']) }}, then ₱{{ number_format($cat->priceAt($early['ends_at']), 0) }}</p>
+                            @elseif($cat->isLateAt($pricedAt))
+                            <p class="text-xs font-semibold text-amber-700 mb-2">Late registration fee</p>
+                            @elseif($cat->late_price !== null && $cat->late_starts_at)
+                            <p class="text-xs text-gray-600 mb-2">₱{{ number_format($cat->late_price, 0) }} from {{ $when($cat->late_starts_at) }}</p>
+                            @endif
+                            @endunless
                             <div class="flex flex-wrap gap-2">
                                 <span class="inline-flex items-center gap-1 text-xs text-gray-500 bg-gray-100 rounded px-2 py-0.5">
                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

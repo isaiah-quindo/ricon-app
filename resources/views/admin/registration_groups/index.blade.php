@@ -3,6 +3,13 @@
 
 @section('content')
 
+@php
+$listUrl = $inRace ? route('admin.races.registration-groups', $race) : route('admin.registration-groups.index');
+@endphp
+
+@if($inRace)
+@include('admin.races._header', ['tab' => 'groups'])
+@else
 <div class="flex items-center justify-between gap-4 mb-4">
     <a href="{{ route('admin.registrations.index') }}"
         class="text-sm text-gray-500 hover:text-gray-700 inline-flex items-center gap-1.5">
@@ -13,6 +20,7 @@
     </a>
     <h1 class="text-sm font-semibold text-gray-800">Group Registrations</h1>
 </div>
+@endif
 
 {{-- Summary tiles --}}
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
@@ -35,8 +43,10 @@
 </div>
 
 {{-- Filters --}}
-<form method="GET" action="{{ route('admin.registration-groups.index') }}"
+<form method="GET" action="{{ $listUrl }}"
     class="bg-white rounded-xl border border-gray-200 p-4 mb-4 flex flex-wrap items-end gap-3">
+
+    @includeUnless($inRace, 'admin.races._filter')
 
     <div class="flex-1 min-w-60">
         <label class="block text-xs font-medium text-gray-500 mb-1.5">Search</label>
@@ -61,8 +71,8 @@
             class="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors">
             Filter
         </button>
-        @if(request('search') || request('payment_status'))
-        <a href="{{ route('admin.registration-groups.index') }}"
+        @if(collect(request()->query())->only(['race', 'search', 'payment_status'])->filter()->isNotEmpty())
+        <a href="{{ $listUrl }}"
             class="px-4 py-2 bg-gray-100 text-gray-600 text-sm font-medium rounded-lg hover:bg-gray-200 transition-colors">
             Clear
         </a>

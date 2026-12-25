@@ -14,7 +14,9 @@ class RaceEntries
 {
     public static function category(array $course): ?RaceCategory
     {
-        return RaceCategory::where('slug', $course['race_category'])->first();
+        return RaceCategory::where('slug', $course['race_category'])
+            ->whereHas('race', fn ($q) => $q->where('slug', $course['race']))
+            ->first();
     }
 
     /**

@@ -30,7 +30,7 @@ class GroupTransactionTest extends TestCase
 
     private function submitGroup(RaceCategory $category, int $count = 5, array $overrides = [])
     {
-        return $this->post(route('registration.group.store'), $this->payload(
+        return $this->post($this->raceRoute('registration.group.store'), $this->payload(
             $this->participants($category, $count),
             $overrides,
         ));
@@ -45,7 +45,7 @@ class GroupTransactionTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(3000)->create();
 
-        $this->submitGroup($category)->assertRedirectContains(route('registration.success'));
+        $this->submitGroup($category)->assertRedirectContains($this->raceRoute('registration.success'));
 
         $group = RegistrationGroup::sole();
 
@@ -65,7 +65,7 @@ class GroupTransactionTest extends TestCase
         $payload = $this->payload($this->participants($category, 5));
         unset($payload['organizer']);
 
-        $this->post(route('registration.group.store'), $payload)
+        $this->post($this->raceRoute('registration.group.store'), $payload)
             ->assertSessionHasErrors(['organizer.name', 'organizer.email', 'organizer.mobile']);
 
         $this->assertSame(0, RegistrationGroup::count());
@@ -89,8 +89,8 @@ class GroupTransactionTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(3000)->create();
 
-        $this->post(route('registration.store'), $this->payload($this->participants($category, 1)))
-            ->assertRedirectContains(route('registration.success'));
+        $this->post($this->raceRoute('registration.store'), $this->payload($this->participants($category, 1)))
+            ->assertRedirectContains($this->raceRoute('registration.success'));
 
         // Nothing group-shaped exists for a lone runner, so there is no organizer or
         // group payment state to go stale. Their proof is managed per registration.
@@ -198,7 +198,7 @@ class GroupTransactionTest extends TestCase
         $category = RaceCategory::factory()->priced(3000)->create();
         $this->submitGroup($category, 5);
         // A solo signup creates no group at all, so it cannot appear here.
-        $this->post(route('registration.store'), $this->payload([$this->participant($category, 9)]));
+        $this->post($this->raceRoute('registration.store'), $this->payload([$this->participant($category, 9)]));
 
         $group = RegistrationGroup::sole();
 
@@ -330,7 +330,7 @@ class GroupTransactionTest extends TestCase
     public function test_an_individual_registration_is_never_blocked_by_group_payment(): void
     {
         $category = RaceCategory::factory()->priced(3000)->create();
-        $this->post(route('registration.store'), $this->payload($this->participants($category, 1)));
+        $this->post($this->raceRoute('registration.store'), $this->payload($this->participants($category, 1)));
 
         $registration = Registration::sole();
         $this->assertFalse($registration->isBlockedByGroupPayment());

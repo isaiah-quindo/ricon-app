@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Mail\RegistrationApproved;
 use App\Mail\RegistrationRejected;
+use App\Models\Race;
 use App\Models\RaceCategory;
 use App\Models\Registration;
 use App\Models\RegistrationGroup;
@@ -21,11 +22,14 @@ class RegistrationController extends Controller
 {
     private const SHIRT_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL'];
 
-    // List all registrations
-    public function index(Request $request)
+    // Registrations for one race (inside its page), or any race when none is in the address
+    public function index(Request $request, ?Race $race = null)
     {
-        $registrations = Registration::with(['raceCategory', 'paymentProof', 'group'])
-            ->tap(fn($q) => $this->applyFilters($q, $request))
+        $inRace = $race !== null;
+        $race ??= $this->selectedRace($request);
+
+        $registrations = Registration::with(['raceCategory.race', 'paymentProof', 'group'])
+            ->tap(fn($q) => $this->applyFilters($q, $request, $race))
             ->when(true, function ($q) use ($request) {
                 $sortable = ['last_name', 'status', 'bib_number', 'created_at'];
                 $sort = in_array($request->sort, $sortable) ? $request->sort : 'created_at';
@@ -34,13 +38,32 @@ class RegistrationController extends Controller
             })
             ->paginate(20);
 
-        return view('admin.registrations.index', compact('registrations'));
+        return view('admin.registrations.index', [
+            'registrations' => $registrations,
+            'race'          => $race,
+            'inRace'        => $inRace,
+            'races'         => Race::orderByDesc('starts_on')->get(),
+            'categories'    => RaceCategory::with('race')
+                ->when($race, fn($q) => $q->where('race_id', $race->id))
+                ->orderBy('name')
+                ->get(),
+        ]);
+    }
+
+    // A link to one group or category works whichever race it belongs to.
+    private function selectedRace(Request $request): ?Race
+    {
+        $isDirectLink = $request->filled('category') || ($request->filled('group') && $request->group !== 'any');
+
+        return $isDirectLink && ! $request->filled('race') ? null : Race::selected($request);
     }
 
     // Shared by index() and export() so the CSV always matches what is on screen.
-    private function applyFilters(Builder $query, Request $request): Builder
+    private function applyFilters(Builder $query, Request $request, ?Race $race): Builder
     {
         return $query
+            ->forRace($race)
+            ->when(is_string($request->query('search')) ? $request->query('search') : null, fn($q, $term) => $q->search($term))
             ->when($request->category,   fn($q) => $q->where('race_category_id', $request->category))
             ->when($request->status,     fn($q) => $q->where('status', $request->status))
             ->when($request->shirt_size, fn($q) => $q->where('shirt_size', $request->shirt_size))
@@ -67,18 +90,20 @@ class RegistrationController extends Controller
     // Export filtered registrations to CSV
     public function export(Request $request)
     {
-        $registrations = Registration::with(['raceCategory', 'discountCode', 'group'])
-            ->tap(fn($q) => $this->applyFilters($q, $request))
+        $race = $this->selectedRace($request);
+
+        $registrations = Registration::with(['raceCategory.race', 'discountCode', 'group'])
+            ->tap(fn($q) => $this->applyFilters($q, $request, $race))
             ->latest()
             ->get();
 
-        $filename = 'registrations-' . now()->format('Y-m-d') . '.csv';
+        $filename = 'registrations-' . ($race ? $race->slug . '-' : '') . now()->format('Y-m-d') . '.csv';
 
         return response()->streamDownload(function () use ($registrations) {
             $handle = fopen('php://output', 'w');
 
             fputcsv($handle, [
-                'id', 'group_reference', 'group_size', 'race_category', 'first_name', 'last_name', 'sex',
+                'id', 'group_reference', 'group_size', 'race', 'race_category', 'first_name', 'last_name', 'sex',
                 'email', 'mobile_number', 'birthdate', 'address', 'nationality', 'affiliation', 'shirt_size',
                 'emergency_contact_name', 'emergency_contact_number',
                 'bib_number', 'price_paid', 'discount_code', 'discount_amount', 'status', 'admin_notes',
@@ -90,6 +115,7 @@ class RegistrationController extends Controller
                     $reg->id,
                     $reg->group?->reference_code ?? '',
                     $reg->group?->participant_count ?? '',
+                    $reg->raceCategory->race->name ?? '',
                     $reg->raceCategory->name ?? '',
                     $reg->first_name,
                     $reg->last_name,
@@ -124,14 +150,15 @@ class RegistrationController extends Controller
     public function show(Registration $registration)
     {
         $registration->load([
-            'raceCategory',
+            'raceCategory.race',
             'paymentProof',
             'discountCode',
             'group.discountCode',
             'group.registrations.raceCategory',
         ]);
 
-        $categories = RaceCategory::where('id', '!=', $registration->race_category_id)
+        $categories = RaceCategory::where('race_id', $registration->raceCategory->race_id)
+            ->where('id', '!=', $registration->race_category_id)
             ->orderBy('price')
             ->get();
 
@@ -282,15 +309,17 @@ class RegistrationController extends Controller
             return back()->with('error', 'Rejected registrations cannot change category.');
         }
 
+        $registration->load('raceCategory');
+
         $validated = $request->validate([
-            'race_category_id' => ['required', 'exists:race_categories,id', Rule::notIn([$registration->race_category_id])],
+            'race_category_id' => ['required', Rule::exists('race_categories', 'id')->where('race_id', $registration->raceCategory->race_id), Rule::notIn([$registration->race_category_id])],
             'amount_added'     => 'required|numeric|min:0|max:100000',
             'note'             => 'nullable|string|max:500',
         ], [
+            'race_category_id.exists' => 'Pick a category from the same race.',
             'race_category_id.not_in' => 'Pick a category different from the current one.',
         ]);
 
-        $registration->load('raceCategory');
         $oldCategory = $registration->raceCategory;
         $newCategory = RaceCategory::findOrFail($validated['race_category_id']);
         $oldBib      = $registration->formatted_bib;

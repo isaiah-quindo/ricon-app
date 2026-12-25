@@ -32,10 +32,10 @@ class GroupRegistrationTest extends TestCase
     {
         RaceCategory::factory()->create();
 
-        $response = $this->get(route('registration.group.create'))->assertOk();
+        $response = $this->get($this->raceRoute('registration.group.create'))->assertOk();
 
         $response->assertSee('How group registration works');
-        $response->assertSee(route('registration.create'));
+        $response->assertSee($this->raceRoute('registration.create'));
         // The group page must not offer a code anywhere.
         $response->assertDontSee('Discount Code');
         $response->assertDontSee('name="discount_code"', false);
@@ -47,8 +47,8 @@ class GroupRegistrationTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(3000)->create();
 
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 5)))
-            ->assertRedirectContains(route('registration.success'));
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 5)))
+            ->assertRedirectContains($this->raceRoute('registration.success'));
 
         $group = RegistrationGroup::sole();
 
@@ -71,8 +71,8 @@ class GroupRegistrationTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(2500)->create();
 
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 10)))
-            ->assertRedirectContains(route('registration.success'));
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 10)))
+            ->assertRedirectContains($this->raceRoute('registration.success'));
 
         $group = RegistrationGroup::sole();
 
@@ -86,8 +86,8 @@ class GroupRegistrationTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(1000)->create();
 
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 7)))
-            ->assertRedirectContains(route('registration.success'));
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 7)))
+            ->assertRedirectContains($this->raceRoute('registration.success'));
 
         // Seven sits in the 5-9 band, so 5% rather than nothing.
         $this->assertEquals(5, RegistrationGroup::sole()->group_discount_percentage);
@@ -97,7 +97,7 @@ class GroupRegistrationTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(3000)->create();
 
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 4)))
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 4)))
             ->assertSessionHasErrors('participants');
 
         $this->assertSame(0, Registration::count());
@@ -113,10 +113,10 @@ class GroupRegistrationTest extends TestCase
         ]);
 
         // The group page has no code field, so a hand-crafted one must not change the price.
-        $this->post(route('registration.group.store'), $this->payload(
+        $this->post($this->raceRoute('registration.group.store'), $this->payload(
             $this->participants($category, 5),
             ['discount_code' => 'SNEAKY50']
-        ))->assertRedirectContains(route('registration.success'));
+        ))->assertRedirectContains($this->raceRoute('registration.success'));
 
         $group = RegistrationGroup::sole();
         $this->assertSame('group', $group->discount_source);
@@ -136,8 +136,8 @@ class GroupRegistrationTest extends TestCase
             collect(range(2, 5))->map(fn ($n) => $this->participant($short, $n))->all(),
         );
 
-        $this->post(route('registration.group.store'), $this->payload($participants))
-            ->assertRedirectContains(route('registration.success'));
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($participants))
+            ->assertRedirectContains($this->raceRoute('registration.success'));
 
         $group = RegistrationGroup::sole();
         $this->assertEquals(17900, $group->subtotal);          // 7900 + 4 × 2500
@@ -155,8 +155,8 @@ class GroupRegistrationTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(3000)->create();
 
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 5)))
-            ->assertRedirectContains(route('registration.success'));
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 5)))
+            ->assertRedirectContains($this->raceRoute('registration.success'));
 
         $proofs = PaymentProof::all();
 
@@ -171,7 +171,7 @@ class GroupRegistrationTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(1000)->create();
 
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 21)))
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 21)))
             ->assertSessionHasErrors('participants');
 
         $this->assertSame(0, Registration::count());
@@ -184,7 +184,7 @@ class GroupRegistrationTest extends TestCase
         $participants = $this->participants($category, 5);
         $participants[2]['email'] = 'not-an-email';
 
-        $this->post(route('registration.group.store'), $this->payload($participants))
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($participants))
             ->assertSessionHasErrors('participants.2.email');
 
         $this->assertSame(0, Registration::count());
@@ -199,7 +199,7 @@ class GroupRegistrationTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(3000)->create();
 
-        $redirect = $this->post(route('registration.group.store'), $this->payload($this->participants($category, 6)));
+        $redirect = $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 6)));
         $reference = RegistrationGroup::sole()->reference_code;
 
         $this->followRedirects($redirect)
@@ -212,12 +212,12 @@ class GroupRegistrationTest extends TestCase
     public function test_refreshing_the_success_page_keeps_the_reference_code(): void
     {
         $category = RaceCategory::factory()->priced(3000)->create();
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 6)));
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 6)));
 
         $group = RegistrationGroup::sole();
 
         // A reload has no flash, so the ?ref= in the redirect URL has to carry it.
-        $this->get(route('registration.success', ['ref' => $group->reference_code]))
+        $this->get($this->raceRoute('registration.success', ['ref' => $group->reference_code]))
             ->assertOk()
             ->assertSee($group->reference_code)
             ->assertSee("You're all registered!");
@@ -225,7 +225,7 @@ class GroupRegistrationTest extends TestCase
 
     public function test_an_unknown_reference_is_not_echoed_back(): void
     {
-        $this->get(route('registration.success', ['ref' => 'GRP-DOESNOTEXIST']))
+        $this->get($this->raceRoute('registration.success', ['ref' => 'GRP-DOESNOTEXIST']))
             ->assertOk()
             ->assertDontSee('GRP-DOESNOTEXIST')
             ->assertDontSee('Reference Code');
@@ -234,7 +234,7 @@ class GroupRegistrationTest extends TestCase
     public function test_admin_screens_surface_the_group(): void
     {
         $category = RaceCategory::factory()->priced(3000)->create();
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 5)));
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 5)));
 
         $group  = RegistrationGroup::sole();
         $member = $group->registrations()->first();
@@ -267,7 +267,7 @@ class GroupRegistrationTest extends TestCase
     public function test_approving_a_group_confirms_every_member(): void
     {
         $category = RaceCategory::factory()->priced(3000)->create();
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 6)));
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 6)));
 
         $group = RegistrationGroup::sole();
         $admin = User::factory()->create(['role' => 'admin']);

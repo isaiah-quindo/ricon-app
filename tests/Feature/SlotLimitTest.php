@@ -34,7 +34,7 @@ class SlotLimitTest extends TestCase
         $category = RaceCategory::factory()->create(['max_slots' => 2]);
         $this->fill($category, 2);
 
-        $this->post(route('registration.store'), $this->payload($this->participants($category, 1)))
+        $this->post($this->raceRoute('registration.store'), $this->payload($this->participants($category, 1)))
             ->assertSessionHasErrors(['participants.0.race_category_id' => "{$category->name} slots are full. Please choose another category."]);
 
         $this->assertSame(2, Registration::count());
@@ -46,8 +46,8 @@ class SlotLimitTest extends TestCase
         $category = RaceCategory::factory()->create(['max_slots' => 2]);
         $this->fill($category, 1);
 
-        $this->post(route('registration.store'), $this->payload($this->participants($category, 1)))
-            ->assertRedirectContains(route('registration.success'));
+        $this->post($this->raceRoute('registration.store'), $this->payload($this->participants($category, 1)))
+            ->assertRedirectContains($this->raceRoute('registration.success'));
 
         $this->assertSame(2, Registration::count());
     }
@@ -58,8 +58,8 @@ class SlotLimitTest extends TestCase
         $this->fill($category, 1);
         $this->fill($category, 1, 'rejected');
 
-        $this->post(route('registration.store'), $this->payload($this->participants($category, 1)))
-            ->assertRedirectContains(route('registration.success'));
+        $this->post($this->raceRoute('registration.store'), $this->payload($this->participants($category, 1)))
+            ->assertRedirectContains($this->raceRoute('registration.success'));
     }
 
     public function test_a_group_larger_than_the_remaining_slots_is_rejected_whole(): void
@@ -67,7 +67,7 @@ class SlotLimitTest extends TestCase
         $category = RaceCategory::factory()->create(['max_slots' => 10]);
         $this->fill($category, 6);
 
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, 5)))
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, 5)))
             ->assertSessionHasErrors('participants.0.race_category_id');
 
         // Nobody from the group gets in, rather than the first four squeezing through.
@@ -79,7 +79,7 @@ class SlotLimitTest extends TestCase
         $category = RaceCategory::factory()->create(['max_slots' => 1]);
         $this->fill($category, 1);
 
-        $this->get(route('registration.create'))
+        $this->get($this->raceRoute('registration.create'))
             ->assertOk()
             ->assertSee('Slots full');
     }

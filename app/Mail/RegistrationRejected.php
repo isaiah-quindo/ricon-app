@@ -29,6 +29,7 @@ class RegistrationRejected extends Mailable
             with: [
                 'registration' => $this->registration,
                 'category'     => $this->registration->raceCategory,
+                'race'         => $this->registration->raceCategory->race,
             ]
         );
     }

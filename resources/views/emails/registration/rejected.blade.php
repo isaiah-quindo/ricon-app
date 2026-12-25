@@ -152,7 +152,7 @@
 <body>
     <div class="wrapper">
         <div class="header">
-            <h1>The Great Cordillera 100</h1>
+            <h1>{{ $race->name }}</h1>
             <p>Race Registration System</p>
             <div class="badge">Registration Update</div>
         </div>
@@ -196,8 +196,8 @@
         </div>
 
         <div class="footer" style="margin-top:16px;">
-            <p>© {{ date('Y') }} The Great Cordillera 100. All rights reserved.</p>
-            <p>Questions? Contact us at <a href="mailto:riconph1@gmail.com">riconph1@gmail.com</a></p>
+            <p>© {{ date('Y') }} {{ $race->name }}. All rights reserved.</p>
+            <p>Questions? Contact us at <a href="mailto:{{ $race->contact_email }}">{{ $race->contact_email }}</a></p>
         </div>
     </div>
 </body>

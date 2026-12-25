@@ -10,7 +10,7 @@
 | config/courses.php; this file only says which stations are timed, what
 | short name spectators see for each, and who the runners are.
 |
-| `race_category` is the slug of the race category in admin. Its approved
+| `race` and `race_category` are the slugs of both in admin. The category's approved
 | registrations with a bib number are the runners.
 |
 | `checkpoints` maps an aid station code from config/courses.php to its short
@@ -35,6 +35,7 @@ return [
     'races' => [
 
         '100km' => [
+            'race'          => 'tgc-100-2026',
             'race_category' => 'tgc-100',
             'finish_km'     => 104,
             'checkpoints'   => [
@@ -49,6 +50,7 @@ return [
         ],
 
         '60km' => [
+            'race'          => 'tgc-100-2026',
             'race_category' => 'tgc-60',
             'finish_km'     => 63,
             'checkpoints'   => [

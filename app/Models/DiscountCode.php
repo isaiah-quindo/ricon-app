@@ -17,6 +17,7 @@ class DiscountCode extends Model
         'used_count',
         'expires_at',
         'one_per_email',
+        'all_races',
         'is_active',
         'description',
     ];
@@ -25,12 +26,13 @@ class DiscountCode extends Model
         'discount_percentage' => 'decimal:2',
         'expires_at'          => 'datetime',
         'one_per_email'       => 'boolean',
+        'all_races'           => 'boolean',
         'is_active'           => 'boolean',
         'max_uses'            => 'integer',
         'used_count'          => 'integer',
     ];
 
-    /** A code can cover several categories; it applies to entries in any of them. */
+    /** The categories a code covers. Empty when `all_races` is on, which covers every category. */
     public function raceCategories()
     {
         return $this->belongsToMany(RaceCategory::class, 'discount_code_race_category');
@@ -42,6 +44,10 @@ class DiscountCode extends Model
             return false;
         }
 
+        if ($this->all_races) {
+            return true;
+        }
+
         return $this->relationLoaded('raceCategories')
             ? $this->raceCategories->contains('id', $raceCategoryId)
             : $this->raceCategories()->whereKey($raceCategoryId)->exists();
@@ -50,7 +56,9 @@ class DiscountCode extends Model
     /** @return array<int, string> */
     public function raceCategoryIds(): array
     {
-        return $this->raceCategories()->pluck('race_categories.id')->all();
+        return $this->all_races
+            ? RaceCategory::pluck('id')->all()
+            : $this->raceCategories()->pluck('race_categories.id')->all();
     }
 
     public function registrations()

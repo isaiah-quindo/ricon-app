@@ -53,6 +53,33 @@ class Registration extends Model
         return $this->belongsTo(RaceCategory::class);
     }
 
+    /** Null means every race. */
+    public function scopeForRace($query, ?Race $race)
+    {
+        return $query->when($race, fn ($q) => $q->whereIn(
+            'race_category_id',
+            RaceCategory::where('race_id', $race->id)->select('id'),
+        ));
+    }
+
+    /** Finds a bib ("13" or "100-013"), or people whose name or email has every word. */
+    public function scopeSearch($query, string $term)
+    {
+        if (preg_match('/^(?:(\d{1,6})-)?(\d{1,6})$/', trim($term), $bib)) {
+            return $query->where('bib_number', (int) $bib[2])
+                ->when($bib[1] !== '', fn ($q) => $q->whereHas('raceCategory', fn ($c) => $c->where('bib_start_number', (int) $bib[1])));
+        }
+
+        foreach (preg_split('/[\s,]+/', $term, -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            $query->where(fn ($q) => $q
+                ->whereLike('first_name', "%{$word}%")
+                ->orWhereLike('last_name', "%{$word}%")
+                ->orWhereLike('email', "%{$word}%"));
+        }
+
+        return $query;
+    }
+
     public function discountCode()
     {
         return $this->belongsTo(DiscountCode::class);
@@ -193,6 +220,14 @@ class Registration extends Model
 
     // Display format: {bib_start_number}-{bib_number padded to 3 digits}
     // e.g. bib_start=100, bib_number=1 → "100-001"
+    /** The fee before discounts, as charged. The category's own fee changes with early bird and late periods. */
+    public function getFeeBeforeDiscountAttribute(): float
+    {
+        return $this->price_paid === null
+            ? (float) $this->raceCategory?->price
+            : (float) $this->price_paid + (float) $this->discount_amount;
+    }
+
     public function getFormattedBibAttribute(): ?string
     {
         if (! $this->bib_number || ! $this->raceCategory) {

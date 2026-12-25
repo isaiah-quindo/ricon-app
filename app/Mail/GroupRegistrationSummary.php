@@ -40,6 +40,7 @@ class GroupRegistrationSummary extends Mailable
             markdown: 'emails.registration.group_summary',
             with: [
                 'group'    => $this->group,
+                'race'     => $this->group->race(),
                 'members'  => $members,
                 'approved' => $members->where('status', 'approved'),
                 'rejected' => $members->where('status', 'rejected'),

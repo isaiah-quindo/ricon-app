@@ -214,7 +214,7 @@
 <body>
     <div class="wrapper">
         <div class="header">
-            <h1>The Great Cordillera 100</h1>
+            <h1>{{ $race->name }}</h1>
             <p>Group Registration Summary</p>
             @if($approved->count() === 0)
             <div class="badge badge-pending">Awaiting confirmation</div>
@@ -325,8 +325,8 @@
         </div>
 
         <div class="footer">
-            <p>Questions? Contact us at <a href="mailto:riconph1@gmail.com">riconph1@gmail.com</a></p>
-            <p>The Great Cordillera 100 Ultra Trail &copy; {{ date('Y') }}</p>
+            <p>Questions? Contact us at <a href="mailto:{{ $race->contact_email }}">{{ $race->contact_email }}</a></p>
+            <p>{{ $race->name }} &copy; {{ date('Y') }}</p>
         </div>
     </div>
 </body>

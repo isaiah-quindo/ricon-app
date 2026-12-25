@@ -2,60 +2,88 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\RaceStatus;
+use App\Enums\VolunteerApplicationStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Order;
+use App\Models\PaymentProof;
+use App\Models\Race;
 use App\Models\Registration;
-use App\Models\RaceCategory;
+use App\Models\RegistrationGroup;
+use App\Models\VolunteerApplication;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Carbon\CarbonPeriod;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
 
+/** What needs attention, and how each race is doing. One race's own numbers are on its Overview tab. */
 class DashboardController extends Controller
 {
     public function index(Request $request)
     {
-        $stats = [
-            'total'     => Registration::count(),
-            'pending'   => Registration::where('status', 'payment_submitted')->count(),
-            'approved'  => Registration::where('status', 'approved')->count(),
-            'rejected'  => Registration::where('status', 'rejected')->count(),
-            'revenue'   => Registration::where('status', 'approved')->sum('price_paid'),
+        $days = (int) $request->query('range') === 30 ? 30 : 7;
+
+        return view('admin.dashboard', [
+            'waiting' => $this->waiting(),
+            'races'   => $this->races(),
+            'days'    => $days,
+            'revenue' => $this->revenue($days),
+        ]);
+    }
+
+    /** Counts of what an admin still has to act on. Each one matches the list it links to. */
+    private function waiting(): array
+    {
+        return [
+            'registrations' => Registration::where('status', 'payment_submitted')->count(),
+            'groups'        => RegistrationGroup::groups()->where('payment_status', 'pending')->count(),
+            'orders'        => Order::where('status', 'payment_submitted')->count(),
+            'volunteers'    => VolunteerApplication::where('status', VolunteerApplicationStatus::Received)->count(),
         ];
+    }
 
-        // taken_slots matches what the public form counts against max_slots,
-        // so Fill Rate ((Pending + Approved) / max_slots) agrees with when a category shows its slots as full.
-        $byCategory = RaceCategory::withTakenSlots()->withCount([
-            'registrations as approved_count' => fn($q) => $q->where('status', 'approved'),
-        ])->withSum(
-            ['registrations as approved_revenue' => fn($q) => $q->where('status', 'approved')],
-            'price_paid'
-        )->get();
+    /** Open races, the soonest first. */
+    private function races(): Collection
+    {
+        return Race::where('status', RaceStatus::Open)
+            ->with(['raceCategories' => fn ($q) => $q->withTakenSlots()])
+            ->withCount(['registrations as pending_count' => fn ($q) => $q->where('registrations.status', 'payment_submitted')])
+            ->withSum(['registrations as approved_revenue' => fn ($q) => $q->where('registrations.status', 'approved')], 'price_paid')
+            ->orderBy('starts_on')
+            ->get();
+    }
 
-        $range = in_array((int) $request->query('range'), [7, 30], true)
-            ? (int) $request->query('range')
-            : 7;
+    /**
+     * Money in per day, by the day its payment was verified in Philippine time.
+     *
+     * @return Collection<int, array{date: string, entries: float, shop: float}>
+     */
+    private function revenue(int $days): Collection
+    {
+        $today = CarbonImmutable::today(Race::TIMEZONE);
+        $start = $today->subDays($days - 1);
+        $day   = fn ($time) => $time->copy()->timezone(Race::TIMEZONE)->toDateString();
 
-        $start = Carbon::today()->subDays($range - 1);
-        $end   = Carbon::today();
+        $entries = PaymentProof::with('registration:id,price_paid')
+            ->where('verified_at', '>=', $start->utc())
+            ->whereHas('registration', fn ($q) => $q->where('status', 'approved'))
+            ->get()
+            ->groupBy(fn ($proof) => $day($proof->verified_at))
+            ->map(fn ($proofs) => (float) $proofs->sum('registration.price_paid'));
 
-        $rows = DB::table('registrations')
-            ->join('payment_proofs', 'payment_proofs.registration_id', '=', 'registrations.id')
-            ->where('registrations.status', 'approved')
-            ->whereNotNull('payment_proofs.verified_at')
-            ->whereBetween('payment_proofs.verified_at', [$start, $end->copy()->endOfDay()])
-            ->selectRaw('DATE(payment_proofs.verified_at) as date, SUM(registrations.price_paid) as total')
-            ->groupBy('date')
-            ->pluck('total', 'date');
+        $shop = Order::whereNotIn('status', Order::RELEASES_STOCK)
+            ->where('payment_verified_at', '>=', $start->utc())
+            ->get(['id', 'total', 'payment_verified_at'])
+            ->groupBy(fn ($order) => $day($order->payment_verified_at))
+            ->map(fn ($orders) => (float) $orders->sum('total'));
 
-        $revenueSeries = collect();
-        foreach (CarbonPeriod::create($start, $end) as $day) {
-            $key = $day->toDateString();
-            $revenueSeries->push([
-                'date'  => $day->format('M j'),
-                'total' => (float) ($rows[$key] ?? 0),
-            ]);
-        }
+        return collect(range(0, $days - 1))->map(function ($n) use ($start, $entries, $shop) {
+            $date = $start->addDays($n);
 
-        return view('admin.dashboard', compact('stats', 'byCategory', 'revenueSeries', 'range'));
+            return [
+                'date'    => $date->format('M j'),
+                'entries' => $entries[$date->toDateString()] ?? 0.0,
+                'shop'    => $shop[$date->toDateString()] ?? 0.0,
+            ];
+        });
     }
 }

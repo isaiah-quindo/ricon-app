@@ -2,12 +2,19 @@
 
 namespace Tests\Feature\Concerns;
 
+use App\Models\Race;
 use App\Models\RaceCategory;
 use Illuminate\Http\UploadedFile;
 
 /** Shared payload builders for the individual and group registration tests. */
 trait BuildsRegistrationPayloads
 {
+    /** A registration address for the race the category factory attaches everything to. */
+    protected function raceRoute(string $name, array $parameters = []): string
+    {
+        return route($name, [Race::first() ?? Race::factory()->create(), ...$parameters]);
+    }
+
     protected function participant(RaceCategory $category, int $n = 1): array
     {
         return [

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\RegistrationApproved;
+use App\Models\Race;
 use App\Models\Registration;
 use App\Models\RegistrationGroup;
 use App\Services\GroupSummaryNotifier;
@@ -25,20 +26,25 @@ class RegistrationGroupController extends Controller
         abort_unless($group->isGroup(), 404);
     }
 
-    public function index(Request $request)
+    // Groups for one race (inside its page), or any race when none is in the address
+    public function index(Request $request, ?Race $race = null)
     {
+        $inRace = $race !== null;
+        $race ??= Race::selected($request);
+
         $groups = RegistrationGroup::query()
+            ->forRace($race)
             ->with(['registrations:id,registration_group_id,status'])
             ->groups()
             ->when($request->payment_status, fn ($q) => $q->where('payment_status', $request->payment_status))
             ->when($request->search, function ($q) use ($request) {
                 $term = '%' . $request->search . '%';
                 $q->where(function ($inner) use ($term) {
-                    $inner->where('reference_code', 'like', $term)
-                        ->orWhere('organizer_name', 'like', $term)
-                        ->orWhere('organizer_email', 'like', $term)
-                        ->orWhere('organizer_team', 'like', $term)
-                        ->orWhere('leader_email', 'like', $term);
+                    $inner->whereLike('reference_code', $term)
+                        ->orWhereLike('organizer_name', $term)
+                        ->orWhereLike('organizer_email', $term)
+                        ->orWhereLike('organizer_team', $term)
+                        ->orWhereLike('leader_email', $term);
                 });
             })
             ->when(true, function ($q) use ($request) {
@@ -51,13 +57,19 @@ class RegistrationGroupController extends Controller
             ->withQueryString();
 
         $totals = [
-            'groups'       => RegistrationGroup::groups()->count(),
-            'participants' => RegistrationGroup::groups()->sum('participant_count'),
-            'awaiting'     => RegistrationGroup::groups()->where('payment_status', 'pending')->count(),
-            'verified_due' => RegistrationGroup::groups()->where('payment_status', 'verified')->sum('total_due'),
+            'groups'       => RegistrationGroup::groups()->forRace($race)->count(),
+            'participants' => RegistrationGroup::groups()->forRace($race)->sum('participant_count'),
+            'awaiting'     => RegistrationGroup::groups()->forRace($race)->where('payment_status', 'pending')->count(),
+            'verified_due' => RegistrationGroup::groups()->forRace($race)->where('payment_status', 'verified')->sum('total_due'),
         ];
 
-        return view('admin.registration_groups.index', compact('groups', 'totals'));
+        return view('admin.registration_groups.index', [
+            'groups' => $groups,
+            'totals' => $totals,
+            'race'   => $race,
+            'inRace' => $inRace,
+            'races'  => Race::orderByDesc('starts_on')->get(),
+        ]);
     }
 
     public function show(RegistrationGroup $registrationGroup)

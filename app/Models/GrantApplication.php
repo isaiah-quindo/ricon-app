@@ -47,8 +47,8 @@ class GrantApplication extends Model
     public function scopeSearch($query, string $term)
     {
         return $query->where(function ($q) use ($term) {
-            $q->where('full_name', 'like', "%{$term}%")
-              ->orWhere('email', 'like', "%{$term}%");
+            $q->whereLike('full_name', "%{$term}%")
+              ->orWhereLike('email', "%{$term}%");
         });
     }
 }

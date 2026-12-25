@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CheckpointPass;
+use App\Models\Race;
 use App\Models\RaceCategory;
 use App\Models\Registration;
 use App\Models\User;
@@ -28,6 +29,7 @@ class LiveTrackingTest extends TestCase
         // Each test starts with an empty live cache (the file store would carry over between tests).
         config(['live.cache_store' => 'array']);
 
+        Race::factory()->create(['slug' => 'tgc-100-2026']);
         $this->hundred = RaceCategory::factory()->create(['slug' => 'tgc-100', 'bib_start_number' => 100]);
         // 100K gun is Fri Nov 13, 11 PM. Most tests happen on Saturday morning, race-day time.
         $this->travelTo(CarbonImmutable::parse('2026-11-14 10:00', 'Asia/Manila'));
@@ -507,5 +509,11 @@ class LiveTrackingTest extends TestCase
         $this->actingAs($admin)->get('/admin/live')->assertOk()->assertSee('Live Tracking');
         $this->actingAs($admin)->get('/admin/live/60km/timing')->assertOk()->assertSee('Timing console');
         $this->actingAs($admin)->get('/admin/live/100km/runners/100-001')->assertOk()->assertSee('Checkpoint times');
+    }
+
+    public function test_it_is_hidden_from_the_menus_for_now(): void
+    {
+        $this->get('/')->assertOk()->assertDontSee(route('live.index'));
+        $this->actingAs($this->admin())->get(route('admin.dashboard'))->assertOk()->assertDontSee(route('admin.live.index'));
     }
 }

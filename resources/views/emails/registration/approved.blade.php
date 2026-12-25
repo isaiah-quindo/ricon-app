@@ -173,7 +173,7 @@
 <body>
     <div class="wrapper">
         <div class="header">
-            <h1>The Great Cordillera 100</h1>
+            <h1>{{ $race->name }}</h1>
             <p>Race Registration System</p>
             <div class="badge">✓ Registration Confirmed</div>
         </div>
@@ -220,7 +220,7 @@
 
         <div class="footer" style="margin-top:16px;">
             <p>© {{ date('Y') }} Ricon. All rights reserved.</p>
-            <p>If you have questions, contact us at <a href="mailto:riconph1@gmail.com>riconph1@gmail.com</a></p>
+            <p>If you have questions, contact us at <a href="mailto:{{ $race->contact_email }}">{{ $race->contact_email }}</a></p>
         </div>
     </div>
 </body>

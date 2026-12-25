@@ -75,6 +75,7 @@ class Course
             'gun_set'       => $gunSet,
             'scheduled_gun' => $scheduled,
             'finish_km'     => (float) $live['finish_km'],
+            'race'          => $live['race'],
             'race_category' => $live['race_category'],
             'checkpoints'   => self::withCutoffMinutes($checkpoints, $gun),
         ];

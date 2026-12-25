@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\DiscountCode;
 use App\Models\RaceCategory;
 use App\Models\RegistrationGroup;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
@@ -21,21 +22,23 @@ class GroupPricing
     /**
      * @param  Collection<int, RaceCategory>  $categories  keyed by category id
      * @param  array<int, array{race_category_id: string}>  $participants
+     * @param  ?CarbonInterface  $time  the moment to price at, for early bird and late fees; now by default
      */
     public function __construct(
         private Collection $categories,
         private array $participants,
         private ?DiscountCode $code = null,
+        private ?CarbonInterface $time = null,
     ) {}
 
-    public static function make(array $participants, ?DiscountCode $code = null): self
+    public static function make(array $participants, ?DiscountCode $code = null, ?CarbonInterface $time = null): self
     {
         $categories = RaceCategory::whereIn(
             'id',
             collect($participants)->pluck('race_category_id')->unique()->all()
         )->get()->keyBy('id');
 
-        return new self($categories, $participants, $code);
+        return new self($categories, $participants, $code, $time);
     }
 
     public function count(): int
@@ -47,7 +50,7 @@ class GroupPricing
     {
         $categoryId = $this->participants[$index]['race_category_id'] ?? null;
 
-        return (float) ($this->categories[$categoryId]->price ?? 0);
+        return $this->categories->get($categoryId)?->priceAt($this->time ?? now()) ?? 0.0;
     }
 
     public function subtotal(): float

@@ -14,7 +14,7 @@ class DiscountCodeController extends Controller
     {
         $status = $request->input('status', 'all');
 
-        $query = DiscountCode::with('raceCategories')->withCount('registrations');
+        $query = DiscountCode::with('raceCategories.race')->withCount('registrations');
 
         if ($status === 'active') {
             $query->where('is_active', true);
@@ -24,23 +24,21 @@ class DiscountCodeController extends Controller
 
         $codes = $query->orderByDesc('created_at')->get();
 
-        // Lets the list collapse a code covering everything into one "All categories" pill.
-        $allCategoryCount = RaceCategory::count();
-
-        return view('admin.discount_codes.index', compact('codes', 'status', 'allCategoryCount'));
+        return view('admin.discount_codes.index', compact('codes', 'status'));
     }
 
     public function create()
     {
-        $categories = RaceCategory::orderBy('name')->get();
+        $categories = $this->categoriesByRace();
         return view('admin.discount_codes.create', compact('categories'));
     }
 
     public function store(Request $request)
     {
         $validated = $this->validateCode($request);
-        $categoryIds = $validated['race_category_ids'];
-        unset($validated['race_category_ids']);
+        $categoryIds = $validated['race_category_ids'] ?? [];
+        $validated['all_races'] = $validated['race'] === 'all';
+        unset($validated['race'], $validated['race_category_ids']);
 
         $validated['code'] = strtoupper($validated['code']);
         $validated['is_active'] = (bool) ($validated['is_active'] ?? false);
@@ -54,7 +52,7 @@ class DiscountCodeController extends Controller
 
     public function edit(DiscountCode $discountCode)
     {
-        $categories = RaceCategory::orderBy('name')->get();
+        $categories = $this->categoriesByRace();
         $discountCode->load('raceCategories');
 
         return view('admin.discount_codes.edit', compact('discountCode', 'categories'));
@@ -63,8 +61,9 @@ class DiscountCodeController extends Controller
     public function update(Request $request, DiscountCode $discountCode)
     {
         $validated = $this->validateCode($request, $discountCode->id);
-        $categoryIds = $validated['race_category_ids'];
-        unset($validated['race_category_ids']);
+        $categoryIds = $validated['race_category_ids'] ?? [];
+        $validated['all_races'] = $validated['race'] === 'all';
+        unset($validated['race'], $validated['race_category_ids']);
 
         $validated['code'] = strtoupper($validated['code']);
         $validated['is_active'] = (bool) ($validated['is_active'] ?? false);
@@ -77,13 +76,24 @@ class DiscountCodeController extends Controller
             ->with('success', 'Discount code updated.');
     }
 
+    /** Newest race first, then by name. */
+    private function categoriesByRace()
+    {
+        return RaceCategory::with('race')->orderBy('name')->get()
+            ->sortByDesc(fn ($category) => $category->race->starts_on)
+            ->values();
+    }
+
     private function validateCode(Request $request, ?string $ignoreId = null): array
     {
+        $allRaces = $request->input('race') === 'all';
+
         return $request->validate([
             'code'                => ['required', 'string', 'max:50', 'alpha_dash', Rule::unique('discount_codes', 'code')->ignore($ignoreId)],
-            // One code, one percentage, but any number of categories.
-            'race_category_ids'   => 'required|array|min:1',
-            'race_category_ids.*' => 'exists:race_categories,id',
+            // Either every race, or any number of categories within one race.
+            'race'                => ['required', 'string', $allRaces ? 'in:all' : Rule::exists('races', 'id')],
+            'race_category_ids'   => $allRaces ? 'exclude' : 'required|array|min:1',
+            'race_category_ids.*' => $allRaces ? 'exclude' : ['string', Rule::exists('race_categories', 'id')->where('race_id', $request->string('race')->value())],
             'discount_percentage' => 'required|numeric|min:0.01|max:100',
             'max_uses'            => 'nullable|integer|min:1',
             'expires_at'          => 'nullable|date|after:now',
@@ -91,6 +101,9 @@ class DiscountCodeController extends Controller
             'is_active'           => 'nullable|boolean',
             'description'         => 'nullable|string|max:255',
         ], [
+            'race.required'              => 'Choose a race.',
+            'race.exists'                => 'Choose a race.',
+            'race_category_ids.*.exists' => 'Choose categories from the selected race.',
             'race_category_ids.required' => 'Choose at least one race category.',
             'race_category_ids.min'      => 'Choose at least one race category.',
         ]);

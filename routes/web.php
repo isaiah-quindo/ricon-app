@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\RegistrationController as AdminRegistrationController;
 use App\Http\Controllers\Admin\RegistrationGroupController;
 use App\Http\Controllers\Admin\RaceCategoryController;
+use App\Http\Controllers\Admin\RaceController;
 use App\Http\Controllers\Admin\DiscountCodeController;
 use App\Http\Controllers\Admin\TrainingSignupController;
 use App\Http\Controllers\Admin\GrantApplicationController as AdminGrantApplicationController;
@@ -20,7 +21,6 @@ use App\Http\Controllers\VolunteerPortalController;
 use App\Http\Controllers\Admin\VolunteerController as AdminVolunteerController;
 use App\Http\Controllers\Admin\VolunteerMembershipController as AdminVolunteerMembershipController;
 use App\Http\Controllers\QuizLeadController;
-use App\Http\Controllers\Admin\ShuttleRsvpController as AdminShuttleRsvpController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
@@ -86,7 +86,12 @@ Route::prefix('live')->name('live.')->group(function () {
     });
 });
 
-Route::prefix('register-admin')->name('registration.')->group(function () {
+// Links sent out before each race had its own form.
+Route::redirect('/register-admin', '/register');
+Route::redirect('/register-admin/group', '/register');
+
+Route::get('/register', [RegistrationController::class, 'index'])->name('registration.index');
+Route::prefix('register/{race:slug}')->name('registration.')->group(function () {
     Route::get('/', [RegistrationController::class, 'create'])->name('create');
     Route::post('/', [RegistrationController::class, 'store'])->name('store');
     // Group registration (5+ participants, volume discount, no discount codes)
@@ -155,8 +160,17 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::post('/{registrationGroup}/resend-summary', [RegistrationGroupController::class, 'resendSummary'])->name('resendSummary');
     });
 
-    // Race Categories
-    Route::resource('race-categories', RaceCategoryController::class)->names('race-categories');
+    // Races and their categories
+    Route::resource('races', RaceController::class)->names('races');
+    Route::get('/races/{race}/registrations', [AdminRegistrationController::class, 'index'])->name('races.registrations');
+    Route::get('/races/{race}/registration-groups', [RegistrationGroupController::class, 'index'])->name('races.registration-groups');
+    Route::patch('/races/{race}/status', [RaceController::class, 'updateStatus'])->name('races.updateStatus');
+    Route::resource('races.race-categories', RaceCategoryController::class)
+        ->only(['index', 'create', 'store'])
+        ->names('races.categories');
+    Route::resource('race-categories', RaceCategoryController::class)
+        ->only(['edit', 'update', 'destroy'])
+        ->names('race-categories');
 
     // Discount Codes (no destroy per org policy — retire via is_active toggle)
     Route::resource('discount-codes', DiscountCodeController::class)
@@ -218,12 +232,6 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         ->names('products');
     Route::patch('/products/{product}/stock', [AdminProductController::class, 'updateStock'])->name('products.updateStock');
     Route::patch('/products/{product}/variant-photos', [AdminProductController::class, 'updateVariantPhotos'])->name('products.updateVariantPhotos');
-
-    // Shuttle service RSVPs
-    Route::prefix('shuttle-rsvp')->name('shuttle-rsvps.')->group(function () {
-        Route::get('/', [AdminShuttleRsvpController::class, 'index'])->name('index');
-        Route::get('/export', [AdminShuttleRsvpController::class, 'export'])->name('export');
-    });
 
     // Live tracking: race-day overview, timing console, time corrections and DNFs
     Route::prefix('live')->name('live.')->group(function () {

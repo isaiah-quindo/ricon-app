@@ -66,17 +66,18 @@
                         </div>
                     </td>
                     <td class="px-6 py-4 text-sm text-gray-700">
-                        @php($names = $code->raceCategories->pluck('name'))
-                        @if($names->isEmpty())
-                            <span class="text-gray-300">—</span>
-                        @elseif($names->count() === $allCategoryCount)
+                        @php($names = $code->raceCategories->map(fn ($c) => ['name' => $c->name, 'race' => $c->race->name . ' (' . $c->race->starts_on->year . ')']))
+                        @if($code->all_races)
                             <span class="inline-flex items-center px-2 py-0.5 bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold rounded">
-                                All categories
+                                All races
                             </span>
+                        @elseif($names->isEmpty())
+                            <span class="text-gray-300">—</span>
                         @else
+                            <p class="text-xs text-gray-500 mb-1">{{ $names->pluck('race')->unique()->join(', ') }}</p>
                             <div class="flex flex-wrap gap-1">
                                 @foreach($names as $name)
-                                <span class="inline-flex items-center px-2 py-0.5 bg-gray-100 text-gray-700 text-xs font-medium rounded">{{ $name }}</span>
+                                <span class="inline-flex items-center px-2 py-0.5 bg-gray-100 text-gray-700 text-xs font-medium rounded">{{ $name['name'] }}</span>
                                 @endforeach
                             </div>
                         @endif

@@ -29,10 +29,10 @@ class IndividualRegistrationTest extends TestCase
     {
         RaceCategory::factory()->create();
 
-        $this->get(route('registration.create'))
+        $this->get($this->raceRoute('registration.create'))
             ->assertOk()
             ->assertSee('Registering as a group?')
-            ->assertSee(route('registration.group.create'))
+            ->assertSee($this->raceRoute('registration.group.create'))
             ->assertSee('Discount Code');
     }
 
@@ -40,8 +40,8 @@ class IndividualRegistrationTest extends TestCase
     {
         $category = RaceCategory::factory()->priced(3000)->create();
 
-        $this->post(route('registration.store'), $this->payload($this->participants($category, 1)))
-            ->assertRedirectContains(route('registration.success'));
+        $this->post($this->raceRoute('registration.store'), $this->payload($this->participants($category, 1)))
+            ->assertRedirectContains($this->raceRoute('registration.success'));
 
         // Groups start at five people, so a lone runner is just a registration.
         $this->assertSame(0, RegistrationGroup::count());
@@ -63,10 +63,10 @@ class IndividualRegistrationTest extends TestCase
             'discount_percentage' => 15,
         ]);
 
-        $this->post(route('registration.store'), $this->payload(
+        $this->post($this->raceRoute('registration.store'), $this->payload(
             $this->participants($category, 1),
             ['discount_code' => 'SOLO15']
-        ))->assertRedirectContains(route('registration.success'));
+        ))->assertRedirectContains($this->raceRoute('registration.success'));
 
         $this->assertSame(0, RegistrationGroup::count());
 
@@ -84,7 +84,7 @@ class IndividualRegistrationTest extends TestCase
 
         DiscountCode::factory()->forCategories($other)->create(['code' => 'WRONGCAT']);
 
-        $this->post(route('registration.store'), $this->payload(
+        $this->post($this->raceRoute('registration.store'), $this->payload(
             $this->participants($category, 1),
             ['discount_code' => 'WRONGCAT']
         ))->assertSessionHasErrors('discount_code');
@@ -106,7 +106,7 @@ class IndividualRegistrationTest extends TestCase
             'discount_code_id' => $code->id,
         ]);
 
-        $this->post(route('registration.store'), $this->payload(
+        $this->post($this->raceRoute('registration.store'), $this->payload(
             $this->participants($category, 1),
             ['discount_code' => 'ONCEONLY']
         ))->assertSessionHasErrors('discount_code');
@@ -121,7 +121,7 @@ class IndividualRegistrationTest extends TestCase
 
         // The individual page posts exactly one participant; anything more belongs
         // on the group page.
-        $this->post(route('registration.store'), $this->payload($this->participants($category, 2)))
+        $this->post($this->raceRoute('registration.store'), $this->payload($this->participants($category, 2)))
             ->assertSessionHasErrors('participants');
 
         $this->assertSame(0, Registration::count());
@@ -134,7 +134,7 @@ class IndividualRegistrationTest extends TestCase
         $participants = $this->participants($category, 1);
         $participants[0]['email'] = 'not-an-email';
 
-        $this->post(route('registration.store'), $this->payload($participants))
+        $this->post($this->raceRoute('registration.store'), $this->payload($participants))
             ->assertSessionHasErrors('participants.0.email');
 
         $this->assertSame(0, Registration::count());
@@ -151,7 +151,7 @@ class IndividualRegistrationTest extends TestCase
             'discount_percentage' => 10,
         ]);
 
-        $this->postJson(route('registration.validateDiscount'), [
+        $this->postJson($this->raceRoute('registration.validateDiscount'), [
             'code'             => 'QUOTE10',
             'race_category_id' => $category->id,
         ])->assertOk()->assertJson([
@@ -167,7 +167,7 @@ class IndividualRegistrationTest extends TestCase
     public function test_the_success_page_stays_singular_and_shows_no_reference(): void
     {
         $category = RaceCategory::factory()->priced(3000)->create();
-        $redirect = $this->post(route('registration.store'), $this->payload($this->participants($category, 1)));
+        $redirect = $this->post($this->raceRoute('registration.store'), $this->payload($this->participants($category, 1)));
 
         // Reference codes identify a group transaction; a lone runner has none.
         $this->followRedirects($redirect)

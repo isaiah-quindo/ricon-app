@@ -1,19 +1,20 @@
 @extends('layouts.registration')
 
 @section('title', 'Register')
-@section('og_title', 'Register for RICON — The Great Cordillera 100 Ultra Trail')
-@section('og_description', 'Sign up for The Great Cordillera 100 Ultra Trail. Choose your distance: 10 KM, 21 KM, 60 KM, or 100 KM.')
+@section('og_title', 'Register for ' . $race->name)
+@section('og_description', 'Sign up for ' . $race->name . '. Choose your distance: ' . $categories->pluck('name')->join(', ', ' or ') . '.')
 @section('heading', 'Race Registration')
 @section('subheading', 'Fill out the form below to register. You will receive a confirmation once your payment is verified.')
 
 @section('content')
 
-<form method="POST" action="{{ route('registration.store') }}" enctype="multipart/form-data" novalidate
+<form method="POST" action="{{ route('registration.store', $race) }}" enctype="multipart/form-data" novalidate
     x-data="registrationForm()"
     x-init="init()"
     @submit="onSubmit($event)"
     class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
     @csrf
+    <input type="hidden" name="quoted_at" value="{{ $quotedAt }}">
 
     {{-- ============================================================ --}}
     {{-- MAIN COLUMN — your details                                   --}}
@@ -59,7 +60,7 @@
                     Sign up 5 or more people together and save 5%, or 10% at 10 people. One payment covers everyone.
                 </p>
             </div>
-            <a href="{{ route('registration.group.create') }}"
+            <a href="{{ route('registration.group.create', $race) }}"
                 class="py-3 px-8 inline-flex items-center justify-center gap-x-2 text-sm font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors flex-shrink-0">
                 Group registration
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -98,7 +99,8 @@
 
     @include('registration.partials._review')
     @include('registration.partials._size_guide_modal')
-    @include('registration.partials._waiver_modal')
+    @include('registration.partials._text_modal', ['flag' => 'showWaiver', 'heading' => 'Liability Waiver & Release of Claims', 'html' => $race->waiverHtml()])
+    @include('registration.partials._text_modal', ['flag' => 'showRules', 'heading' => 'Rules and Conditions', 'html' => $race->rulesHtml()])
 
 </form>
 

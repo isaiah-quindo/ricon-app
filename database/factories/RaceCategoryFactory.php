@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Race;
 use App\Models\RaceCategory;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
@@ -18,6 +19,8 @@ class RaceCategoryFactory extends Factory
         $distance = fake()->randomElement([10, 21, 60, 100]);
 
         return [
+            // Categories share one race unless a test says otherwise.
+            'race_id'          => fn () => Race::query()->value('id') ?? Race::factory()->create()->id,
             'name'             => $distance . ' KM',
             'slug'             => $distance . 'km-' . Str::lower(Str::random(6)),
             'price'            => $distance * 100,

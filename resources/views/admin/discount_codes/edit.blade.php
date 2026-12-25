@@ -80,6 +80,7 @@
 
                 {{-- Race Categories --}}
                 @include('admin.discount_codes._category_picker', [
+                    'race'     => $discountCode->all_races ? 'all' : $discountCode->raceCategories->first()?->race_id,
                     'selected' => $discountCode->raceCategories->pluck('id')->all(),
                 ])
 

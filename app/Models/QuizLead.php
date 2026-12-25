@@ -37,8 +37,8 @@ class QuizLead extends Model
     public function scopeSearch($query, string $term)
     {
         return $query->where(function ($q) use ($term) {
-            $q->where('email', 'like', "%{$term}%")
-              ->orWhere('first_name', 'like', "%{$term}%");
+            $q->whereLike('email', "%{$term}%")
+              ->orWhereLike('first_name', "%{$term}%");
         });
     }
 }

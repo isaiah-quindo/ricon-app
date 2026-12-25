@@ -2,23 +2,29 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\RaceStatus;
 use App\Models\DiscountCode;
+use App\Models\Race;
 use App\Models\RaceCategory;
 use App\Models\Registration;
 use App\Models\RegistrationGroup;
 use App\Models\PaymentProof;
 use App\Services\GroupPricing;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Two separate journeys share this controller:
  *
- *  - individual (`/register`)       one participant, one optional discount code
- *  - group      (`/register/group`) 5+ participants, automatic volume discount, no codes
+ *  - individual (`/register/{race}`)       one participant, one optional discount code
+ *  - group      (`/register/{race}/group`) 5+ participants, automatic volume discount, no codes
  *
  * Keeping them apart is what lets the pricing stay simple: a discount code and a
  * group discount can never apply to the same submission, so there is nothing to
@@ -32,21 +38,43 @@ class RegistrationController extends Controller
     // A group has to be at least this big; anything smaller registers individually.
     private const MIN_GROUP_PARTICIPANTS = 5;
 
+    // A form loaded before the fee goes up keeps its price this long after it,
+    // so a payment already sent still matches what the runner was shown.
+    private const PRICE_GRACE_HOURS = 2;
+
+    // ------------------------------------------------------------------
+    // Which race
+    // ------------------------------------------------------------------
+
+    /** Straight to the form when one race is open, otherwise a list or a "closed" note. */
+    public function index()
+    {
+        $races = Race::registrationOpen()->orderBy('starts_on')->get();
+
+        return $races->count() === 1
+            ? redirect()->route('registration.create', $races->first())
+            : view('registration.index', ['races' => $races]);
+    }
+
     // ------------------------------------------------------------------
     // Individual
     // ------------------------------------------------------------------
 
-    public function create()
+    public function create(Race $race)
     {
-        return view('registration.create', [
-            'categories' => $this->activeCategories(),
-        ]);
+        if ($closed = $this->closedPage($race)) {
+            return $closed;
+        }
+
+        return view('registration.create', $this->formData($race));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, Race $race): RedirectResponse
     {
+        $this->ensureCanRegister($race);
+
         $validated = $request->validate(
-            [...$this->participantRules(1, 1), 'discount_code' => 'nullable|string|max:50'],
+            [...$this->participantRules($race, 1, 1), 'discount_code' => 'nullable|string|max:50'],
             [],
             $this->attributeNames($request, prefixWithNumber: false),
         );
@@ -54,6 +82,7 @@ class RegistrationController extends Controller
         $participants  = array_values($validated['participants']);
         $submittedCode = $request->input('discount_code');
         $paymentMethod = $validated['payment_method'] ?? null;
+        $pricedAt      = $this->pricedAt($request->input('quoted_at'));
 
         // Cheap early exit so a submission for a full category never uploads a receipt.
         $this->ensureSlotsAvailable($participants);
@@ -62,11 +91,11 @@ class RegistrationController extends Controller
         // behind, whereas a failed transaction only orphans an unreferenced S3 object.
         $path = $request->file('proof_of_payment')->store('payment_proofs', 's3');
 
-        DB::transaction(function () use ($participants, $submittedCode, $path, $paymentMethod) {
+        DB::transaction(function () use ($participants, $submittedCode, $path, $paymentMethod, $pricedAt) {
             $this->ensureSlotsAvailable($participants, lock: true);
 
             $discountCode = $submittedCode ? $this->resolveCode($submittedCode, $participants[0]) : null;
-            $pricing = GroupPricing::make($participants, $discountCode);
+            $pricing = GroupPricing::make($participants, $discountCode, $pricedAt);
 
             // No RegistrationGroup here. Groups start at five people, so a party of one
             // is just a registration with its own payment proof.
@@ -77,7 +106,7 @@ class RegistrationController extends Controller
             }
         });
 
-        return redirect()->route('registration.success')
+        return redirect()->route('registration.success', $race)
             ->with('success', 'Registration submitted successfully!');
     }
 
@@ -85,21 +114,27 @@ class RegistrationController extends Controller
     // Group
     // ------------------------------------------------------------------
 
-    public function createGroup()
+    public function createGroup(Race $race)
     {
+        if ($closed = $this->closedPage($race)) {
+            return $closed;
+        }
+
         return view('registration.group', [
-            'categories'           => $this->activeCategories(),
+            ...$this->formData($race),
             'initialParticipants'  => self::MIN_GROUP_PARTICIPANTS,
             'minParticipants'      => self::MIN_GROUP_PARTICIPANTS,
             'maxParticipants'      => self::MAX_PARTICIPANTS,
         ]);
     }
 
-    public function storeGroup(Request $request): RedirectResponse
+    public function storeGroup(Request $request, Race $race): RedirectResponse
     {
+        $this->ensureCanRegister($race);
+
         $validated = $request->validate(
             [
-                ...$this->participantRules(self::MIN_GROUP_PARTICIPANTS, self::MAX_PARTICIPANTS),
+                ...$this->participantRules($race, self::MIN_GROUP_PARTICIPANTS, self::MAX_PARTICIPANTS),
                 // Whoever booked the group. Not necessarily one of the runners.
                 'organizer.name'   => 'required|string|max:255',
                 'organizer.email'  => 'required|email|max:255',
@@ -119,10 +154,12 @@ class RegistrationController extends Controller
         // Any discount_code in the payload is ignored rather than rejected, so a stale
         // or hand-crafted field can never influence the price on this page.
         return $this->persist(
+            race: $race,
             participants: array_values($validated['participants']),
             proof: $request->file('proof_of_payment'),
             paymentMethod: $validated['payment_method'] ?? null,
             organizer: $validated['organizer'],
+            pricedAt: $this->pricedAt($request->input('quoted_at')),
         );
     }
 
@@ -132,19 +169,21 @@ class RegistrationController extends Controller
 
     /** Group registration: one RegistrationGroup recording the transaction, plus N runners. */
     private function persist(
+        Race $race,
         array $participants,
         UploadedFile $proof,
         ?string $paymentMethod,
         array $organizer,
+        CarbonImmutable $pricedAt,
     ): RedirectResponse {
         $this->ensureSlotsAvailable($participants);
 
         $path = $proof->store('payment_proofs', 's3');
 
-        $group = DB::transaction(function () use ($participants, $path, $paymentMethod, $organizer) {
+        $group = DB::transaction(function () use ($participants, $path, $paymentMethod, $organizer, $pricedAt) {
             $this->ensureSlotsAvailable($participants, lock: true);
 
-            $pricing = GroupPricing::make($participants);
+            $pricing = GroupPricing::make($participants, time: $pricedAt);
 
             $group = RegistrationGroup::create([
                 'reference_code'            => RegistrationGroup::generateReferenceCode(),
@@ -169,7 +208,7 @@ class RegistrationController extends Controller
         });
 
         // The reference also rides in the URL so a page refresh does not lose it.
-        return redirect()->route('registration.success', ['ref' => $group->reference_code])
+        return redirect()->route('registration.success', [$race, 'ref' => $group->reference_code])
             ->with('group_reference', $group->reference_code)
             ->with('participant_count', $group->participant_count)
             ->with('success', 'Registration submitted successfully!');
@@ -271,11 +310,14 @@ class RegistrationController extends Controller
     // Validation
     // ------------------------------------------------------------------
 
-    private function participantRules(int $min, int $max): array
+    private function participantRules(Race $race, int $min, int $max): array
     {
         return [
             'participants'                            => "required|array|min:{$min}|max:{$max}",
-            'participants.*.race_category_id'         => 'required|exists:race_categories,id',
+            'participants.*.race_category_id'         => [
+                'required',
+                Rule::exists('race_categories', 'id')->where('race_id', $race->id)->where('is_active', true),
+            ],
             'participants.*.first_name'               => 'required|string|max:255',
             'participants.*.last_name'                => 'required|string|max:255',
             'participants.*.sex'                      => 'required|in:male,female',
@@ -342,12 +384,15 @@ class RegistrationController extends Controller
     // ------------------------------------------------------------------
 
     /** AJAX endpoint used by the individual form to price a code before submit. */
-    public function validateDiscount(Request $request)
+    public function validateDiscount(Request $request, Race $race)
     {
+        $this->ensureCanRegister($race);
+
         $data = $request->validate([
             'code'             => 'required|string|max:50',
-            'race_category_id' => 'required|exists:race_categories,id',
+            'race_category_id' => ['required', Rule::exists('race_categories', 'id')->where('race_id', $race->id)],
             'email'            => 'nullable|email',
+            'quoted_at'        => 'nullable|string',
         ]);
 
         $code = DiscountCode::whereRaw('UPPER(code) = ?', [strtoupper($data['code'])])->first();
@@ -360,7 +405,8 @@ class RegistrationController extends Controller
         }
 
         $category = RaceCategory::findOrFail($data['race_category_id']);
-        $discount = $code->computeDiscount((float) $category->price);
+        $price    = $category->priceAt($this->pricedAt($data['quoted_at'] ?? null));
+        $discount = $code->computeDiscount($price);
 
         return response()->json([
             'valid'      => true,
@@ -369,14 +415,16 @@ class RegistrationController extends Controller
             // Every category the code covers, so the form can keep the total correct
             // if the runner switches distance without re-checking the code.
             'race_category_ids' => $code->raceCategoryIds(),
-            'base_price'        => (float) $category->price,
+            'base_price'        => $price,
             'discount_amount'   => $discount,
-            'total'             => max(0, (float) $category->price - $discount),
+            'total'             => max(0, $price - $discount),
         ]);
     }
 
-    public function success(Request $request)
+    public function success(Request $request, Race $race)
     {
+        abort_if($race->status === RaceStatus::Draft && ! $this->isAdmin(), 404);
+
         // Prefer the flash, but fall back to ?ref= so a refresh still shows the
         // reference code. The lookup keeps an arbitrary ?ref= from being echoed back.
         $group = null;
@@ -385,14 +433,71 @@ class RegistrationController extends Controller
         }
 
         return view('registration.success', [
+            'race'             => $race,
             'groupReference'   => session('group_reference', $group?->reference_code),
             'participantCount' => (int) session('participant_count', $group?->participant_count ?? 1),
         ]);
     }
 
-    private function activeCategories()
+    private function isAdmin(): bool
     {
-        return RaceCategory::where('is_active', true)
+        return auth()->user()?->role === 'admin';
+    }
+
+    /** What the public sees instead of the form. Admins always get the form, for previews and late entries. */
+    private function closedPage(Race $race)
+    {
+        if ($race->isRegistrationOpen() || $this->isAdmin()) {
+            return null;
+        }
+
+        abort_if($race->status === RaceStatus::Draft, 404);
+
+        return response()->view('registration.closed', ['race' => $race]);
+    }
+
+    private function ensureCanRegister(Race $race): void
+    {
+        if (! $race->isRegistrationOpen() && ! $this->isAdmin()) {
+            throw ValidationException::withMessages([
+                'race' => "Registration for {$race->name} is not open. If you already paid, email {$race->contact_email}.",
+            ]);
+        }
+    }
+
+    private function formData(Race $race): array
+    {
+        // After a validation error the form keeps its first load time, and so its price.
+        $quotedAt = old('quoted_at') ?: Crypt::encryptString(now()->toIso8601String());
+
+        return [
+            'race'       => $race,
+            'categories' => $this->activeCategories($race),
+            'quotedAt'   => $quotedAt,
+            'pricedAt'   => $this->pricedAt($quotedAt),
+        ];
+    }
+
+    /**
+     * The moment to price a submission at: when its form was loaded, but no further back
+     * than the grace period. Encrypted, so an old price can't be claimed by editing it.
+     */
+    private function pricedAt(mixed $quotedAt): CarbonImmutable
+    {
+        $now = CarbonImmutable::now();
+
+        try {
+            $loaded = CarbonImmutable::parse(Crypt::decryptString(is_string($quotedAt) ? $quotedAt : ''));
+        } catch (DecryptException) {
+            return $now;
+        }
+
+        return $loaded->max($now->subHours(self::PRICE_GRACE_HOURS))->min($now);
+    }
+
+    private function activeCategories(Race $race)
+    {
+        return $race->raceCategories()->where('is_active', true)
             ->withTakenSlots()
             ->orderByRaw('CAST(distance_km AS INTEGER) DESC')
             ->get();

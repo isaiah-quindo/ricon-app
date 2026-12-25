@@ -36,7 +36,7 @@ class GroupOrganizerSummaryTest extends TestCase
     private function paidGroup(int $count = 5): RegistrationGroup
     {
         $category = RaceCategory::factory()->priced(3000)->create();
-        $this->post(route('registration.group.store'), $this->payload($this->participants($category, $count)));
+        $this->post($this->raceRoute('registration.group.store'), $this->payload($this->participants($category, $count)));
 
         $group = RegistrationGroup::sole();
 
@@ -188,7 +188,7 @@ class GroupOrganizerSummaryTest extends TestCase
     public function test_an_individual_registration_never_triggers_a_summary(): void
     {
         $category = RaceCategory::factory()->priced(3000)->create();
-        $this->post(route('registration.store'), $this->payload($this->participants($category, 1)));
+        $this->post($this->raceRoute('registration.store'), $this->payload($this->participants($category, 1)));
 
         $this->actingAs($this->admin())
             ->post(route('admin.registrations.approve', Registration::sole()))
