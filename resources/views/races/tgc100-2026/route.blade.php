@@ -36,7 +36,7 @@
     ======================================================== --}}
 <section class="bg-[#0d0d0d] pt-32 pb-12">
     <div class="mx-auto px-8" style="max-width:1280px;">
-        <a href="{{ route('race-category.' . $slug) }}" class="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-white transition-colors mb-6">
+        <a href="{{ route('tgc100-2026.' . $slug) }}" class="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-white transition-colors mb-6">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
             Back to {{ $course['title'] }}
         </a>
@@ -49,6 +49,8 @@
         @endif
     </div>
 </section>
+
+@include('races.tgc100-2026._menu')
 
 
 {{-- ========================================================

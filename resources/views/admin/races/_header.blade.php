@@ -22,6 +22,7 @@ $tabs = [
         <p class="text-sm text-gray-600 mt-1">{{ $race->dateLabel() }}{{ $race->location ? ', ' . $race->location : '' }}</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
+        <a href="{{ $race->publicUrl() }}" target="_blank" class="{{ $grayButton }}">View Public Page</a>
         <a href="{{ route('registration.create', $race) }}" target="_blank" class="{{ $grayButton }}">View Registration Form</a>
         <a href="{{ route('admin.races.edit', $race) }}" class="{{ $grayButton }}">Edit</a>
         <form method="POST" action="{{ route('admin.races.updateStatus', $race) }}">

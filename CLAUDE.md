@@ -32,7 +32,7 @@ php artisan migrate:fresh --seed
 
 **Ricon** is a Laravel 13 event registration app for trail running races. Each race has its own categories, registration form, payment details, waiver and rules. Participants register publicly; admins approve/reject via a protected panel.
 
-The home page, category pages, handbook, live tracking, training, grant and shop are still specific to The Great Cordillera 100 (TGC 100).
+The home page, `/races` and `/races/{race}` are built from the races in the admin. TGC 100 2026 has its own static pages at `/races/tgc100-2026`. Live tracking, training, grant and shop are still specific to The Great Cordillera 100 (TGC 100).
 
 ### Status Flow
 `pending` → `payment_submitted` → `approved` / `rejected`
@@ -54,13 +54,14 @@ On approval, `Registration::assignBibNumber()` auto-assigns the next sequential 
 - **User** — `first_name` and `last_name` are asked on every form that creates an account (`User::NAME_RULES`) and set `name`, the full name. Older accounts only have `name`. Holds admins, volunteers (`role = 'volunteer'`) and runners (`role = 'user'`). Admin access is checked via `role === 'admin'` in `EnsureAdmin` middleware. A runner's entries are found by verified email with `raceEntries()` and `organizedGroups()`; there is no `user_id` on registrations. Only use those behind `auth` + `verified`.
 
 ### Routes
-- **Public:** `/`, `/rules`, `/about`, `/race-category/{slug}`, `/register` (goes to the open race, or lists them), `/register/{race}` (GET/POST), `/register/{race}/group`, `/register/{race}/success` (`/register-admin` redirects to `/register`)
+- **Public:** `/`, `/races`, `/races/{race}` (`RaceController`; drafts are for admins only), `/races/tgc100-2026/*` (static views; `/rules`, `/faqs`, `/runners-handbook` and `/race-category/*` redirect there), `/about`, `/register` (goes to the open race, or lists them), `/register/{race}` (GET/POST), `/register/{race}/group`, `/register/{race}/success` (`/register-admin` redirects to `/register`)
 - **Admin** (`auth` + `EnsureAdmin` middleware, prefix `/admin`): dashboard, registrations index/show/approve/reject/bib/export, races CRUD and status, `/races/{race}/registrations` and `/races/{race}/registration-groups` (tabs inside a race, same controllers as the all-races lists), race-categories (created under a race)
 - **Everyone's own page:** `/dashboard` (`UserDashboardController`) for runners and volunteers alike: a volunteer is a user with extra sections, so never give them a separate page. `/account` (`AccountDetailsController`) is their password, plus volunteer details. `/my-races` and `/volunteer/dashboard` redirect there
 - **Runners:** `/my-races/{registration}/edit` (`MyRacesController`) and `/my-races/account` (creates their account from the link in race emails, `RunnerAccountController` + `Services\RunnerAccountLink`). Never show runners `admin_notes`. Runners can edit a few fields until `Race::runnerEditsUntil()`
 - **Auth** (`routes/auth.php`): login at `/login`, account sign-up at `/signup` (`/user-register` redirects there)
 
 ### Controllers
+- `RaceController` — public home page, race list and race page. Link to a race with `Race::publicUrl()`, which knows the races with static pages (`config/races.php`). List races with the `upcoming()` and `past()` scopes, which leave out drafts
 - `RegistrationController` — public form create/store/success; `store()` uploads payment proof to S3
 - `Admin\RegistrationController` — index (filterable by category/status/shirt_size/sex/age_group), approve/reject (sends email via `RegistrationApproved`/`RegistrationRejected` Mailables), CSV export
 - `Admin\RaceController` — races CRUD, open/close; `show` is the race's Overview tab (stat cards)

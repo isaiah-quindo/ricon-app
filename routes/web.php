@@ -5,12 +5,13 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use App\Http\Controllers\RaceController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\RegistrationController as AdminRegistrationController;
 use App\Http\Controllers\Admin\RegistrationGroupController;
 use App\Http\Controllers\Admin\RaceCategoryController;
-use App\Http\Controllers\Admin\RaceController;
+use App\Http\Controllers\Admin\RaceController as AdminRaceController;
 use App\Http\Controllers\Admin\RaceVolunteerController;
 use App\Http\Controllers\Admin\RaceVolunteerEmailController;
 use App\Http\Controllers\Admin\RaceVolunteerHoursController;
@@ -44,10 +45,7 @@ use App\Http\Controllers\Admin\LiveTrackingController as AdminLiveTrackingContro
 // Public Routes
 // ----------------------------------------------------------
 
-Route::get('/', fn() => view('welcome'));
-Route::get('/rules', fn() => view('rules'))->name('rules');
-Route::get('/faqs', fn() => view('faqs'))->name('faqs');
-Route::get('/runners-handbook', fn() => view('runners-handbook'))->name('runners-handbook');
+Route::get('/', [RaceController::class, 'home'])->name('home');
 Route::get('/about', fn() => view('about'))->name('about');
 Route::get('/partners', fn() => view('partners'))->name('partners');
 
@@ -68,16 +66,27 @@ Route::prefix('programs')->name('programs.')->group(function () {
     Route::redirect('/volunteer/membership', '/volunteer');
 });
 
-Route::prefix('race-category')->name('race-category.')->group(function () {
-    Route::get('/100km', fn() => view('race-category.100km'))->name('100km');
-    Route::get('/60km',  fn() => view('race-category.60km'))->name('60km');
-    Route::get('/21km',  fn() => view('race-category.21km'))->name('21km');
-    Route::get('/10km',  fn() => view('race-category.10km'))->name('10km');
+// The Great Cordillera 100 of 2026 keeps its own hand-made pages. Other races use races.show.
+Route::prefix('races/tgc100-2026')->name('tgc100-2026.')->group(function () {
+    Route::view('/', 'races.tgc100-2026.index')->name('index');
+    foreach (['100km', '60km', '21km', '10km', 'rules', 'faqs', 'handbook'] as $page) {
+        Route::view("/{$page}", "races.tgc100-2026.{$page}")->name($page);
+    }
     Route::get('/{slug}/route', CourseRouteController::class)
         ->whereIn('slug', ['100km', '60km', '21km', '10km'])->name('route');
     Route::post('/21km/quiz', [QuizLeadController::class, 'store'])
-        ->middleware('throttle:10,1')->name('21km.quiz');
+        ->middleware('throttle:10,1')->name('quiz');
 });
+
+// Where those pages were while the site had one race. Temporary redirects, so /rules and /faqs can be used again.
+Route::redirect('/rules', '/races/tgc100-2026/rules');
+Route::redirect('/faqs', '/races/tgc100-2026/faqs');
+Route::redirect('/runners-handbook', '/races/tgc100-2026/handbook');
+Route::redirect('/race-category/{slug}', '/races/tgc100-2026/{slug}')->whereIn('slug', ['100km', '60km', '21km', '10km']);
+Route::redirect('/race-category/{slug}/route', '/races/tgc100-2026/{slug}/route')->whereIn('slug', ['100km', '60km', '21km', '10km']);
+
+Route::get('/races', [RaceController::class, 'index'])->name('races.index');
+Route::get('/races/{race:slug}', [RaceController::class, 'show'])->name('races.show');
 
 // Live checkpoint tracking for spectators and crews. Only the 100K and 60K pass a timed checkpoint.
 Route::prefix('live')->name('live.')->group(function () {
@@ -214,10 +223,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     });
 
     // Races and their categories
-    Route::resource('races', RaceController::class)->names('races');
+    Route::resource('races', AdminRaceController::class)->names('races');
     Route::get('/races/{race}/registrations', [AdminRegistrationController::class, 'index'])->name('races.registrations');
     Route::get('/races/{race}/registration-groups', [RegistrationGroupController::class, 'index'])->name('races.registration-groups');
-    Route::patch('/races/{race}/status', [RaceController::class, 'updateStatus'])->name('races.updateStatus');
+    Route::patch('/races/{race}/status', [AdminRaceController::class, 'updateStatus'])->name('races.updateStatus');
     Route::prefix('races/{race}/volunteers')->name('races.volunteers.')->scopeBindings()->group(function () {
         Route::get('/', [RaceVolunteerController::class, 'index'])->name('index');
         Route::post('/', [RaceVolunteerController::class, 'store'])->name('store');

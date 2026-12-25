@@ -120,6 +120,26 @@ class Race extends Model
             ->filter()->all() ?: null;
     }
 
+    /** Races with a public page. Drafts are only for admins. */
+    public function scopePublished($query)
+    {
+        return $query->where('status', '!=', RaceStatus::Draft);
+    }
+
+    /** Published races that aren't over, the soonest first. A race counts until the end of its last day. */
+    public function scopeUpcoming($query)
+    {
+        return $query->published()->orderBy('starts_on')
+            ->whereRaw('date(coalesce(ends_on, starts_on)) >= ?', [now(self::TIMEZONE)->toDateString()]);
+    }
+
+    /** Published races that are over, the latest first. */
+    public function scopePast($query)
+    {
+        return $query->published()->orderByDesc('starts_on')
+            ->whereRaw('date(coalesce(ends_on, starts_on)) < ?', [now(self::TIMEZONE)->toDateString()]);
+    }
+
     /** Races the public can register for right now. */
     public function scopeRegistrationOpen($query)
     {
@@ -244,6 +264,14 @@ class Race extends Model
     public static function parseLocalTime(?string $value): ?CarbonImmutable
     {
         return filled($value) ? CarbonImmutable::parse($value, self::TIMEZONE)->utc() : null;
+    }
+
+    /** Its public page: hand-made for the races in config/races.php, otherwise built from the admin's details. */
+    public function publicUrl(): string
+    {
+        $static = config("races.static_pages.{$this->slug}");
+
+        return $static ? route($static) : route('races.show', $this);
     }
 
     public function getLogoUrlAttribute(): ?string

@@ -26,6 +26,8 @@
     </div>
 </section>
 
+@include('races.tgc100-2026._menu')
+
 
 {{-- ========================================================
          STATS BAR
@@ -72,7 +74,7 @@
             <div>
                 <p class="text-green-400 text-sm font-semibold uppercase tracking-wider mb-3">About the Race</p>
                 <h2 class="text-3xl md:text-4xl font-bold text-white mb-6">The TGC 21 KM</h2>
-                @include('race-category._route-description', ['slug' => '21km', 'title' => 'The TGC 21 KM', 'accent' => 'text-green-400'])
+                @include('races.tgc100-2026._route-description', ['slug' => '21km', 'title' => 'The TGC 21 KM', 'accent' => 'text-green-400'])
                 <!-- <ul class="mt-4 space-y-2">
                     @foreach(['1,300 M+ elevation gain', 'Pine forests and scenic ridgelines', 'Aid stations along the route', 'Open to 18 and above'] as $item)
                     <li class="flex items-center gap-2 text-sm text-gray-300">
@@ -105,7 +107,7 @@
         <p class="text-gray-400 mb-8 max-w-xl mx-auto">
             Fly over the route in 3D, follow the elevation profile, and see every aid station along the way.
         </p>
-        <a href="{{ route('race-category.route', '21km') }}"
+        <a href="{{ route('tgc100-2026.route', '21km') }}"
             class="py-3 px-8 inline-flex items-center gap-x-2 text-sm font-bold rounded-lg bg-green-600 text-white hover:bg-green-700 focus:outline-hidden">
             View Route Map
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
@@ -284,7 +286,7 @@
                             <div class="w-9 h-0.5 bg-green-500 mb-5"></div>
                             <p class="text-gray-400 leading-relaxed mb-8 max-w-lg whitespace-pre-line" x-text="results[result].body"></p>
                             <div class="flex flex-wrap items-center gap-5">
-                                <a x-show="result === 'c'" x-cloak href="{{ route('race-category.10km') }}"
+                                <a x-show="result === 'c'" x-cloak href="{{ route('tgc100-2026.10km') }}"
                                     class="text-sm text-green-400 hover:text-green-300 transition-colors font-medium">
                                     View the TGC 10K course
                                 </a>
@@ -320,7 +322,7 @@
                     </li>
                     @endforeach
                 </ul>
-                <a href="{{ route('rules') }}#entry" class="inline-flex items-center gap-1.5 text-sm text-green-400 hover:text-green-300 transition-colors font-medium">
+                <a href="{{ route('tgc100-2026.rules') }}#entry" class="inline-flex items-center gap-1.5 text-sm text-green-400 hover:text-green-300 transition-colors font-medium">
                     View full gear & entry rules
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -341,7 +343,7 @@
                     @endforeach
                 </ul>
                 <p class="text-gray-400 text-xs pb-4">* No disposable utensils will be provided at the aid station. Kindly make sure you have your own utensils to enjoy the different beverage and food items at the aid station.</p>
-                <a href="{{ route('rules') }}#entry" class="inline-flex items-center gap-1.5 text-sm text-green-400 hover:text-green-300 transition-colors font-medium">
+                <a href="{{ route('tgc100-2026.rules') }}#entry" class="inline-flex items-center gap-1.5 text-sm text-green-400 hover:text-green-300 transition-colors font-medium">
                     View full gear & entry rules
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -360,7 +362,7 @@
                     </li>
                     @endforeach
                 </ul>
-                <a href="{{ route('rules') }}#entry" class="inline-flex items-center gap-1.5 text-sm text-green-400 hover:text-green-300 transition-colors font-medium">
+                <a href="{{ route('tgc100-2026.rules') }}#entry" class="inline-flex items-center gap-1.5 text-sm text-green-400 hover:text-green-300 transition-colors font-medium">
                     View full entry requirements
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -383,7 +385,7 @@
             Registered for TGC 21? Review the race rules and mandatory gear before race day.
         </p>
         <div class="flex flex-wrap justify-center gap-4">
-            <a href="{{ route('rules') }}" class="py-3 px-8 inline-flex items-center gap-x-2 text-sm font-bold rounded-lg bg-green-600 text-white hover:bg-green-700 focus:outline-hidden">
+            <a href="{{ route('tgc100-2026.rules') }}" class="py-3 px-8 inline-flex items-center gap-x-2 text-sm font-bold rounded-lg bg-green-600 text-white hover:bg-green-700 focus:outline-hidden">
                 Read the Race Rules
             </a>
         </div>
@@ -491,7 +493,7 @@
                 this.submitting = true;
                 let serverResult = null;
                 try {
-                    const res = await fetch("{{ route('race-category.21km.quiz') }}", {
+                    const res = await fetch("{{ route('tgc100-2026.quiz') }}", {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',

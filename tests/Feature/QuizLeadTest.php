@@ -22,7 +22,7 @@ class QuizLeadTest extends TestCase
 
     public function test_21km_page_renders_the_quiz(): void
     {
-        $this->get('/race-category/21km')
+        $this->get('/races/tgc100-2026/21km')
             ->assertOk()
             ->assertSee('Readiness Check')
             ->assertSee('Are you ready for TGC 21K?');
@@ -30,7 +30,7 @@ class QuizLeadTest extends TestCase
 
     public function test_quiz_submission_creates_a_lead_with_source_and_result(): void
     {
-        $this->postJson('/race-category/21km/quiz', $this->validPayload())
+        $this->postJson('/races/tgc100-2026/21km/quiz', $this->validPayload())
             ->assertOk()
             ->assertJson(['status' => 'ok', 'result' => 'a']);
 
@@ -44,17 +44,17 @@ class QuizLeadTest extends TestCase
 
     public function test_result_thresholds(): void
     {
-        $this->postJson('/race-category/21km/quiz', $this->validPayload(['email' => 'b@example.com', 'score' => 8]))
+        $this->postJson('/races/tgc100-2026/21km/quiz', $this->validPayload(['email' => 'b@example.com', 'score' => 8]))
             ->assertJson(['result' => 'b']);
 
-        $this->postJson('/race-category/21km/quiz', $this->validPayload(['email' => 'c@example.com', 'score' => 7]))
+        $this->postJson('/races/tgc100-2026/21km/quiz', $this->validPayload(['email' => 'c@example.com', 'score' => 7]))
             ->assertJson(['result' => 'c']);
     }
 
     public function test_retaking_the_quiz_updates_the_existing_lead_instead_of_duplicating(): void
     {
-        $this->postJson('/race-category/21km/quiz', $this->validPayload(['score' => 6]));
-        $this->postJson('/race-category/21km/quiz', $this->validPayload(['email' => 'RUNNER@example.com', 'score' => 13]));
+        $this->postJson('/races/tgc100-2026/21km/quiz', $this->validPayload(['score' => 6]));
+        $this->postJson('/races/tgc100-2026/21km/quiz', $this->validPayload(['email' => 'RUNNER@example.com', 'score' => 13]));
 
         $this->assertSame(1, QuizLead::count());
         $this->assertDatabaseHas('quiz_leads', [
@@ -66,7 +66,7 @@ class QuizLeadTest extends TestCase
 
     public function test_quiz_submission_validates_input(): void
     {
-        $this->postJson('/race-category/21km/quiz', ['first_name' => '', 'email' => 'nope', 'score' => 99])
+        $this->postJson('/races/tgc100-2026/21km/quiz', ['first_name' => '', 'email' => 'nope', 'score' => 99])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['first_name', 'email', 'score']);
     }

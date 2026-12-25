@@ -60,7 +60,7 @@ class CourseRouteTest extends TestCase
 
     public function test_100km_route_page_shows_the_course_and_its_aid_stations(): void
     {
-        $this->get(route('race-category.route', '100km'))
+        $this->get(route('tgc100-2026.route', '100km'))
             ->assertOk()
             ->assertSee('TGC 100 KM')
             ->assertSeeInOrder(['Est. Distance', '104 KM', '6,200M D+', 'Cutoff Time', '32 hrs', '14 hrs at 55 km',
@@ -75,7 +75,7 @@ class CourseRouteTest extends TestCase
 
     public function test_60km_route_page_shows_its_own_course_in_red(): void
     {
-        $this->get(route('race-category.route', '60km'))
+        $this->get(route('tgc100-2026.route', '60km'))
             ->assertOk()
             ->assertSee('TGC 60 KM')
             ->assertSee('courses\/60km.json?v=', false)
@@ -88,7 +88,7 @@ class CourseRouteTest extends TestCase
 
     public function test_21km_route_page_shows_its_own_course_in_green(): void
     {
-        $this->get(route('race-category.route', '21km'))
+        $this->get(route('tgc100-2026.route', '21km'))
             ->assertOk()
             ->assertSee('TGC 21 KM')
             ->assertSee('courses\/21km.json?v=', false)
@@ -98,14 +98,14 @@ class CourseRouteTest extends TestCase
             ->assertSeeInOrder(['Est. Distance', '22 KM', '1,200M D+', '8 hrs', '6.5 hrs at 16 km', '4:30 AM', 'Sunday · UTC+8'])
             ->assertSee('"cutoff":"11:00 AM Sun","intermediate_cutoff":true', false);
 
-        $this->get(route('race-category.21km'))
+        $this->get(route('tgc100-2026.21km'))
             ->assertOk()
-            ->assertSee(route('race-category.route', '21km'));
+            ->assertSee(route('tgc100-2026.route', '21km'));
     }
 
     public function test_10km_route_page_shows_its_own_course_in_cyan(): void
     {
-        $this->get(route('race-category.route', '10km'))
+        $this->get(route('tgc100-2026.route', '10km'))
             ->assertOk()
             ->assertSee('TGC 10 KM')
             ->assertSee('courses\/10km.json?v=', false)
@@ -114,29 +114,29 @@ class CourseRouteTest extends TestCase
             ->assertSee('9:30 AM Sun')
             ->assertSeeInOrder(['Est. Distance', '10 KM', '400M D+', '3 hrs', '6:30 AM', 'Sunday · UTC+8']);
 
-        $this->get(route('race-category.10km'))
+        $this->get(route('tgc100-2026.10km'))
             ->assertOk()
-            ->assertSee(route('race-category.route', '10km'));
+            ->assertSee(route('tgc100-2026.route', '10km'));
     }
 
     public function test_100km_route_page_keeps_orange(): void
     {
-        $this->get(route('race-category.route', '100km'))
+        $this->get(route('tgc100-2026.route', '100km'))
             ->assertSee('--accent: #f97316', false)
             ->assertSee('--accent-rgb: 249 115 22', false);
     }
 
     public function test_60km_page_links_to_the_route_map(): void
     {
-        $this->get(route('race-category.60km'))
+        $this->get(route('tgc100-2026.60km'))
             ->assertOk()
-            ->assertSee(route('race-category.route', '60km'));
+            ->assertSee(route('tgc100-2026.route', '60km'));
     }
 
     public function test_every_route_page_offers_the_gpx_download(): void
     {
         foreach (['100km', '60km', '21km', '10km'] as $slug) {
-            $this->get(route('race-category.route', $slug))
+            $this->get(route('tgc100-2026.route', $slug))
                 ->assertOk()
                 ->assertSee('Download the GPX')
                 ->assertSee('/images/gpx-qr-code.png', false)
@@ -150,27 +150,27 @@ class CourseRouteTest extends TestCase
     {
         config(['courses.100km.aid_stations' => []]);
 
-        $this->get(route('race-category.route', '100km'))
+        $this->get(route('tgc100-2026.route', '100km'))
             ->assertOk()
             ->assertSee('Aid station locations will be announced soon.');
     }
 
     public function test_100km_page_links_to_the_route_map(): void
     {
-        $this->get(route('race-category.100km'))
+        $this->get(route('tgc100-2026.100km'))
             ->assertOk()
-            ->assertSee(route('race-category.route', '100km'));
+            ->assertSee(route('tgc100-2026.route', '100km'));
     }
 
     public function test_categories_without_a_course_are_not_found(): void
     {
         config(['courses.60km' => null]);
 
-        $this->get(route('race-category.route', '60km'))->assertNotFound();
+        $this->get(route('tgc100-2026.route', '60km'))->assertNotFound();
     }
 
     public function test_unknown_slugs_are_not_routed(): void
     {
-        $this->get('/race-category/5km/route')->assertNotFound();
+        $this->get('/races/tgc100-2026/5km/route')->assertNotFound();
     }
 }

@@ -44,8 +44,9 @@ class RaceController extends Controller
     {
         $request->merge(['slug' => Str::slug($request->input('slug') ?: $request->input('name'))]);
         $slug = $request->validate([
-            'slug' => 'required|string|max:255|unique:races,slug',
-        ], ['slug.unique' => 'Another race already uses this address. Add the year, for example.']);
+            // tgc100-2026 is the address of that race's hand-made pages.
+            'slug' => 'required|string|max:255|not_in:tgc100-2026|unique:races,slug',
+        ], array_fill_keys(['slug.unique', 'slug.not_in'], 'Another race already uses this address. Add the year, for example.'));
 
         $race = new Race([...$this->validated($request), ...$slug]);
 

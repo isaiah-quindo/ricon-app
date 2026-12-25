@@ -5,7 +5,7 @@
 | Race Course Route Maps
 |--------------------------------------------------------------------------
 |
-| Shown at /race-category/{slug}/route, keyed by race category slug. The track
+| Shown at /races/tgc100-2026/{slug}/route, keyed by race category slug. The track
 | itself lives in public/courses/{slug}.json, built from the GPX file with:
 |
 |   php artisan course:build path/to/TGC100K.gpx 100km

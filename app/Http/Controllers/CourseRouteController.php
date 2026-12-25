@@ -19,7 +19,7 @@ class CourseRouteController extends Controller
         // Each distance has its own brand color (100K orange, 60K red, ...).
         $accent = $course['accent'] ?? '#f97316';
 
-        return view('race-category.route', [
+        return view('races.tgc100-2026.route', [
             'slug'      => $slug,
             'course'    => $course,
             'trackUrl'  => asset("courses/{$slug}.json") . '?v=' . filemtime($file),

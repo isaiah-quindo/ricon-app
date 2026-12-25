@@ -8,14 +8,7 @@
          HERO Section
     ======================================================== --}}
 <section x-data="{ offset: 0 }" @scroll.window="offset = window.scrollY * 0.4" class="relative min-h-screen flex items-center justify-center overflow-hidden pt-0">
-    {{-- Loading screen --}}
-    <div data-loader class="fixed inset-0 z-[100] bg-[#0a0a0a] flex flex-col items-center justify-center select-none">
-        <img src="/ricon-logo.svg" alt="Ricon" class="w-28 mb-8 opacity-80" />
-        <p data-loader-percent class="text-white text-5xl md:text-6xl font-black tabular-nums">0%</p>
-        <div class="w-56 h-[2px] bg-white/10 mt-6 overflow-hidden rounded-full">
-            <div data-loader-bar class="h-full w-0 bg-orange-500"></div>
-        </div>
-    </div>
+    <x-hero-intro />
 
     {{-- Background video with parallax --}}
     <div class="absolute left-0 right-0 bg-gray-800 select-none"
@@ -56,9 +49,11 @@
     </div>
 </section>
 
+@include('races.tgc100-2026._menu')
+
 
 {{-- ========================================================
-         WELCOME / COUNTDOWN
+         WELCOME
     ======================================================== --}}
 <section class="bg-[#0d0d0d] py-24 text-center">
     <div class="mx-auto px-8" style="max-width:1280px;">
@@ -69,44 +64,7 @@
             Traverse the scenic trails of Benguet and the wild Cordillera mountainscape, a journey through living heritage across Luzon's highland spine. Pine-canopied ridgelines, river crossings, and steep ascents connect Baguio City to the municipalities of Benguet, demanding both strength and respect.
         </p>
 
-        <p data-reveal class="text-gray-400 text-sm mb-6">Race day in</p>
-        @php
-        $raceDateIso = \Carbon\Carbon::parse('2026-11-13', 'Asia/Manila')->toIso8601String();
-        @endphp
-        <div data-reveal
-            x-data="{
-                target: new Date('{{ $raceDateIso }}').getTime(),
-                days: 0, hours: 0, minutes: 0, seconds: 0,
-                tick() {
-                    const diff = Math.max(0, this.target - Date.now());
-                    this.days = Math.floor(diff / 86400000);
-                    this.hours = Math.floor((diff % 86400000) / 3600000);
-                    this.minutes = Math.floor((diff % 3600000) / 60000);
-                    this.seconds = Math.floor((diff % 60000) / 1000);
-                },
-            }"
-            x-init="tick(); setInterval(() => tick(), 1000)"
-            class="grid grid-cols-4 gap-3 md:flex md:flex-wrap md:items-center md:justify-center md:gap-12">
-            <div class="flex flex-col items-center">
-                <p class="text-3xl sm:text-4xl md:text-7xl font-black text-white tabular-nums" x-text="String(days).padStart(2, '0')"></p>
-                <p class="text-gray-500 text-[10px] md:text-sm uppercase tracking-wider mt-2">Days</p>
-            </div>
-            <p class="hidden md:block text-3xl md:text-5xl font-black text-white/20 -mt-6">:</p>
-            <div class="flex flex-col items-center">
-                <p class="text-3xl sm:text-4xl md:text-7xl font-black text-white tabular-nums" x-text="String(hours).padStart(2, '0')"></p>
-                <p class="text-gray-500 text-[10px] md:text-sm uppercase tracking-wider mt-2">Hours</p>
-            </div>
-            <p class="hidden md:block text-3xl md:text-5xl font-black text-white/20 -mt-6">:</p>
-            <div class="flex flex-col items-center">
-                <p class="text-3xl sm:text-4xl md:text-7xl font-black text-white tabular-nums" x-text="String(minutes).padStart(2, '0')"></p>
-                <p class="text-gray-500 text-[10px] md:text-sm uppercase tracking-wider mt-2">Minutes</p>
-            </div>
-            <p class="hidden md:block text-3xl md:text-5xl font-black text-white/20 -mt-6">:</p>
-            <div class="flex flex-col items-center">
-                <p class="text-3xl sm:text-4xl md:text-7xl font-black text-white tabular-nums" x-text="String(seconds).padStart(2, '0')"></p>
-                <p class="text-gray-500 text-[10px] md:text-sm uppercase tracking-wider mt-2">Seconds</p>
-            </div>
-        </div>
+        <p data-reveal class="text-white text-xl md:text-2xl font-bold">Held November 13 to 15, 2026</p>
     </div>
 </section>
 
@@ -156,7 +114,7 @@
                     </p>
                     <span class="block p-1 my-2 justify-self-start bg-white/50">
                         <a href="https://utmb.world/utmb-index" target="_blank">
-                            <img src="images/index-100K.png" class="w-[100px]" alt="UTMB Index 100K"/>
+                            <img src="/images/index-100K.png" class="w-[100px]" alt="UTMB Index 100K"/>
                         </a>
                     </span>
                     <p class="text-gray-300 text-sm mt-1">November 13, 2026</p>
@@ -188,7 +146,7 @@
                         <p class="text-white font-bold text-xl">14 hrs <span class="text-gray-400 text-xs font-normal">at 55 km</span></p>
                     </div>
                 </div>
-                <a href="{{ route('race-category.100km') }}"
+                <a href="{{ route('tgc100-2026.100km') }}"
                     class="bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold px-6 py-3 rounded-lg text-center transition-colors block">
                     Race Details
                 </a>
@@ -212,7 +170,7 @@
                         </p>
                         <span class="block p-1 my-2 justify-self-start bg-white/50">
                             <a href="https://utmb.world/utmb-index" target="_blank">
-                                <img src="images/index-50k.avif" class="w-[100px] h-[30px]" alt="UTMB Index 50K"/>
+                                <img src="/images/index-50k.avif" class="w-[100px] h-[30px]" alt="UTMB Index 50K"/>
                             </a>
                         </span>
                         <p class="text-gray-300 text-sm mt-1">November 14, 2026</p>
@@ -243,7 +201,7 @@
                             <p class="text-white font-bold">8 hrs <span class="text-gray-400 text-xs font-normal">at 31 km</span></p>
                         </div>
                     </div>
-                    <a href="{{ route('race-category.60km') }}"
+                    <a href="{{ route('tgc100-2026.60km') }}"
                         class="bg-red-500 hover:bg-red-600 text-white text-sm font-semibold px-4 py-2.5 rounded-lg text-center transition-colors block">
                         Race Details
                     </a>
@@ -263,7 +221,7 @@
                         </p>
                         <span class="block p-1 my-2 justify-self-start bg-white/50">
                             <a href="https://utmb.world/utmb-index" target="_blank">
-                                <img src="images/index-20K.png" class="w-[100px] h-[30px]" alt="UTMB Index 20K"/>
+                                <img src="/images/index-20K.png" class="w-[100px] h-[30px]" alt="UTMB Index 20K"/>
                             </a>
                         </span>
                         <p class="text-gray-300 text-sm mt-1">November 15, 2026</p>
@@ -294,7 +252,7 @@
                             <p class="text-white font-bold">6.5 hrs <span class="text-gray-400 text-xs font-normal">at 16 km</span></p>
                         </div>
                     </div>
-                    <a href="{{ route('race-category.21km') }}"
+                    <a href="{{ route('tgc100-2026.21km') }}"
                         class="bg-green-500 hover:bg-green-600 text-white text-sm font-semibold px-4 py-2.5 rounded-lg text-center transition-colors block">
                         Race Details
                     </a>
@@ -336,7 +294,7 @@
                             <p class="text-gray-400 text-xs mt-0.5">9:30 AM Sunday</p>
                         </div>
                     </div>
-                    <a href="{{ route('race-category.10km') }}"
+                    <a href="{{ route('tgc100-2026.10km') }}"
                         class="bg-cyan-500 hover:bg-cyan-600 text-white text-sm font-semibold px-4 py-2.5 rounded-lg text-center transition-colors block">
                         Race Details
                     </a>
@@ -501,91 +459,3 @@
     ======================================================== --}}
 
 @endsection
-
-@push('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        if (!window.gsap) return;
-
-        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const loaderEl = document.querySelector('[data-loader]');
-
-        if (prefersReducedMotion) {
-            if (loaderEl) loaderEl.style.display = 'none';
-            return;
-        }
-
-        const { gsap, ScrollTrigger } = window;
-
-        document.body.style.overflow = 'hidden';
-
-        const percentEl = document.querySelector('[data-loader-percent]');
-        const barEl = document.querySelector('[data-loader-bar]');
-        const counter = { val: 0 };
-
-        // Loading screen (0-100%) that opens up to reveal the hero
-        const master = gsap.timeline({ defaults: { ease: 'power3.out' }, delay: 0.1 });
-
-        master
-            .set('[data-hero-overlay]', { opacity: 0 })
-            .set('[data-hero-logo], [data-hero-sub], [data-hero-badges], [data-hero-cta]', { opacity: 0, y: 24 })
-            .set('[data-hero-line]', { yPercent: 110 })
-            .to(counter, {
-                val: 100,
-                duration: 2,
-                ease: 'power2.inOut',
-                onUpdate: () => {
-                    const v = Math.round(counter.val);
-                    if (percentEl) percentEl.textContent = v + '%';
-                    if (barEl) barEl.style.width = v + '%';
-                },
-            })
-            .to(loaderEl, {
-                yPercent: -100,
-                duration: 1,
-                ease: 'power4.inOut',
-                onComplete: () => {
-                    document.body.style.overflow = '';
-                    if (loaderEl) loaderEl.style.display = 'none';
-                },
-            }, '+=0.2')
-            .to('[data-hero-overlay]', { opacity: 1, duration: 1.6, ease: 'power1.out' }, '<')
-            .to('[data-hero-logo]', { opacity: 1, y: 0, duration: 1 }, '<+0.2')
-            .to('[data-hero-line]', { yPercent: 0, duration: 1.1, stagger: 0.18 }, '-=0.6')
-            .to('[data-hero-sub]', { opacity: 1, y: 0, duration: 0.9 }, '-=0.5')
-            .to('[data-hero-badges]', { opacity: 1, y: 0, duration: 0.9 }, '-=0.6')
-            .to('[data-hero-cta]', { opacity: 1, y: 0, duration: 0.8 }, '-=0.55');
-
-        // Generic reveal on scroll
-        gsap.utils.toArray('[data-reveal]').forEach((el) => {
-            gsap.from(el, {
-                y: 30,
-                opacity: 0,
-                duration: 0.8,
-                ease: 'power3.out',
-                scrollTrigger: {
-                    trigger: el,
-                    start: 'top 85%',
-                    toggleActions: 'play none none none',
-                },
-            });
-        });
-
-        // Race category cards: staggered reveal
-        gsap.utils.toArray('[data-race-card]').forEach((card, i) => {
-            gsap.from(card, {
-                y: 40,
-                opacity: 0,
-                duration: 0.9,
-                ease: 'power3.out',
-                delay: i * 0.08,
-                scrollTrigger: {
-                    trigger: card,
-                    start: 'top 88%',
-                    toggleActions: 'play none none none',
-                },
-            });
-        });
-    });
-</script>
-@endpush

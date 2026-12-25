@@ -15,8 +15,8 @@
                 <a href="/" class="py-3 px-6 inline-flex items-center gap-x-2 text-sm font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 focus:outline-hidden transition-colors">
                     Back to Home
                 </a>
-                <a href="/#race-categories" class="py-3 px-6 inline-flex items-center gap-x-2 text-sm font-medium rounded-lg border border-white/20 text-gray-300 hover:text-white hover:border-white/50 focus:outline-hidden transition-colors">
-                    View Race Categories
+                <a href="{{ route('races.index') }}" class="py-3 px-6 inline-flex items-center gap-x-2 text-sm font-medium rounded-lg border border-white/20 text-gray-300 hover:text-white hover:border-white/50 focus:outline-hidden transition-colors">
+                    View Races
                 </a>
             </div>
 
