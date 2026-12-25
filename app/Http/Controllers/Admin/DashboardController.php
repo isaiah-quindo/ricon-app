@@ -24,6 +24,9 @@ class DashboardController extends Controller
 
         return view('admin.dashboard', [
             'waiting' => $this->waiting(),
+            // [race, how many people still need a role]
+            'offers'  => Race::needingVolunteers()->withCount(['raceVolunteers as offers_count' => fn ($q) => $q->toAssign()])
+                ->orderBy('starts_on')->get()->where('offers_count', '>', 0),
             'races'   => $this->races(),
             'days'    => $days,
             'revenue' => $this->revenue($days),

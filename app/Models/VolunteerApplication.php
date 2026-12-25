@@ -65,6 +65,12 @@ class VolunteerApplication extends Model
         return $this->belongsToMany(VolunteerRole::class, 'volunteer_application_role')->orderBy('sort_order');
     }
 
+    /** The races they offered to help at. */
+    public function raceVolunteers()
+    {
+        return $this->hasMany(RaceVolunteer::class);
+    }
+
     public function reviewer()
     {
         return $this->belongsTo(User::class, 'reviewed_by');
@@ -92,6 +98,15 @@ class VolunteerApplication extends Model
     public function scopeApproved($query)
     {
         return $query->where('status', VolunteerApplicationStatus::Approved);
+    }
+
+    /** Volunteers to email about a race: they have an account, haven't offered and haven't been emailed about it. */
+    public function scopeToInvite($query, Race $race)
+    {
+        return $query->approved()->whereNotNull('user_id')
+            ->whereDoesntHave('raceVolunteers', fn ($q) => $q->where('race_id', $race->id))
+            ->whereNotIn('id', fn ($q) => $q->select('volunteer_application_id')->from('race_volunteer_invites')->where('race_id', $race->id))
+            ->orderBy('full_name')->orderBy('id');
     }
 
     /** Under review or approved. People apply once, so either one stops a second application. */

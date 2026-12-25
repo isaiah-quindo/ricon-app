@@ -293,7 +293,9 @@
             <form method="POST" action="{{ route('admin.registrations.approve', $registration) }}">
                 @csrf
                 <button type="submit"
-                    onclick="return confirm('Approve this registration?')"
+                    data-confirm="Approve this registration?"
+                    data-confirm-message="They get a bib number, and we email {{ $registration->email }} right away."
+                    data-confirm-label="Approve and Send Email"
                     class="w-full px-4 py-2.5 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -403,7 +405,9 @@
             </button>
             <div x-show="open" x-transition class="mt-4" @if(! $changeErrors) style="display: none;" @endif>
                 <form method="POST" action="{{ route('admin.registrations.changeCategory', $registration) }}" class="space-y-3"
-                    onsubmit="return confirm('Move this runner to the selected category? This changes their bib number.')">
+                    data-confirm="Move this runner?"
+                    data-confirm-message="They move to the category you selected, and their bib number changes."
+                    data-confirm-label="Move Runner">
                     @csrf
                     @method('PATCH')
 
@@ -467,7 +471,9 @@
             <form method="POST" action="{{ route('admin.registrations.resendEmail', $registration) }}">
                 @csrf
                 <button type="submit"
-                    onclick="return confirm('Resend confirmation email to {{ $registration->email }}?')"
+                    data-confirm="Send the confirmation email again?"
+                    data-confirm-message="It goes to {{ $registration->email }} right away."
+                    data-confirm-label="Resend Email"
                     class="w-full px-4 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8m-2 11H5a2 2 0 01-2-2V7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2z" />

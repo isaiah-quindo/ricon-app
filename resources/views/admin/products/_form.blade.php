@@ -179,7 +179,7 @@ $specsText = old('specs_text', collect($product->specs ?? [])->map(fn($v, $k) =>
                     <div class="flex items-center gap-1">
                         <button type="button" @click="move(options, o, -1)" :disabled="o === 0" class="px-2 py-2 text-xs text-gray-500 hover:bg-gray-100 rounded-lg disabled:opacity-30" aria-label="Move option up">&uarr;</button>
                         <button type="button" @click="move(options, o, 1)" :disabled="o === options.length - 1" class="px-2 py-2 text-xs text-gray-500 hover:bg-gray-100 rounded-lg disabled:opacity-30" aria-label="Move option down">&darr;</button>
-                        <button type="button" @click="if (!option.id || confirm('Remove ' + (option.name || 'this option') + '? All stock for this product will be reset when you save.')) options.splice(o, 1)"
+                        <button type="button" @click="removeFrom(options, o, option.name || 'this option', 'All stock for this product will be reset when you save.')"
                             class="px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg">Remove</button>
                     </div>
                 </div>
@@ -208,7 +208,7 @@ $specsText = old('specs_text', collect($product->specs ?? [])->map(fn($v, $k) =>
                                 <div class="flex items-center gap-1">
                                     <button type="button" @click="move(option.values, v, -1)" :disabled="v === 0" class="px-2 py-2 text-xs text-gray-500 hover:bg-gray-200 rounded-lg disabled:opacity-30" aria-label="Move value up">&uarr;</button>
                                     <button type="button" @click="move(option.values, v, 1)" :disabled="v === option.values.length - 1" class="px-2 py-2 text-xs text-gray-500 hover:bg-gray-200 rounded-lg disabled:opacity-30" aria-label="Move value down">&darr;</button>
-                                    <button type="button" @click="if (!value.id || confirm('Remove ' + (value.label || 'this value') + '? Its stock will be deleted when you save.')) option.values.splice(v, 1)"
+                                    <button type="button" @click="removeFrom(option.values, v, value.label || 'this value', 'Its stock will be deleted when you save.')"
                                         x-show="option.values.length > 1" class="px-2 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg">Remove</button>
                                 </div>
                             </div>
@@ -279,6 +279,13 @@ $specsText = old('specs_text', collect($product->specs ?? [])->map(fn($v, $k) =>
 
             move(list, index, by) {
                 list.splice(index + by, 0, list.splice(index, 1)[0]);
+            },
+
+            // Anything already saved asks first, because its stock goes with it.
+            removeFrom(list, index, name, message) {
+                const remove = () => list.splice(index, 1);
+                if (!list[index].id) return remove();
+                askToConfirm({ title: 'Remove ' + name + '?', message, label: 'Remove', tone: 'red' }, remove);
             },
 
             combinations() {

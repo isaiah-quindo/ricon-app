@@ -35,6 +35,9 @@ class Race extends Model
         'payment_qr',
         'waiver',
         'rules',
+        'volunteers_open',
+        'volunteers_from',
+        'volunteers_until',
     ];
 
     protected $attributes = ['status' => 'draft'];
@@ -45,6 +48,9 @@ class Race extends Model
         'ends_on'                => 'immutable_date',
         'registration_opens_at'  => 'immutable_datetime',
         'registration_closes_at' => 'immutable_datetime',
+        'volunteers_open'        => 'boolean',
+        'volunteers_from'        => 'immutable_date',
+        'volunteers_until'       => 'immutable_date',
     ];
 
     public function raceCategories()
@@ -55,6 +61,42 @@ class Race extends Model
     public function registrations()
     {
         return $this->hasManyThrough(Registration::class, RaceCategory::class);
+    }
+
+    public function raceVolunteers()
+    {
+        return $this->hasMany(RaceVolunteer::class);
+    }
+
+    /** The roles this race needs, with how many people as pivot->needed. */
+    public function volunteerRoles()
+    {
+        return $this->belongsToMany(VolunteerRole::class, 'race_volunteer_roles')->withPivot('needed')->orderBy('sort_order');
+    }
+
+    /** Races whose last volunteer day isn't over. */
+    public function scopeNeedingVolunteers($query)
+    {
+        return $query->whereDate('volunteers_until', '>=', now(self::TIMEZONE)->toDateString());
+    }
+
+    public function scopeVolunteeringOpen($query)
+    {
+        return $query->needingVolunteers()->where('volunteers_open', true);
+    }
+
+    /** Separate from registration, and closes by itself after the last day needed. */
+    public function isVolunteeringOpen(): bool
+    {
+        return $this->volunteers_open && $this->volunteers_until?->toDateString() >= now(self::TIMEZONE)->toDateString();
+    }
+
+    /** @return \Illuminate\Support\Collection<int, CarbonImmutable> Every day volunteers are needed. */
+    public function volunteerDays()
+    {
+        return $this->volunteers_from && $this->volunteers_until
+            ? collect($this->volunteers_from->daysUntil($this->volunteers_until)->toArray())
+            : collect();
     }
 
     /** Races the public can register for right now. */

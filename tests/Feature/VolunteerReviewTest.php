@@ -157,17 +157,21 @@ class VolunteerReviewTest extends TestCase
         $this->assertSame(Status::Declined, $this->application->fresh()->status);
     }
 
-    public function test_the_list_and_export_filter_by_status(): void
+    public function test_the_list_and_export_hide_approved_people_unless_asked(): void
     {
         $this->makeApplication('Marco Santos');
         $this->actingAs($this->admin)->post($this->url('approve'));
         $this->get($this->url()); // uses up the "is now a volunteer" message
 
-        $this->get('/admin/volunteer-applications?status=approved')->assertSee('Joanna Reyes')->assertDontSee('Marco Santos');
+        $this->get('/admin/volunteer-applications')->assertSee('Marco Santos')->assertDontSee('Joanna Reyes')->assertSee('1 result');
+        $this->get('/admin/volunteer-applications?approved=1')->assertSee('Marco Santos')->assertSee('Joanna Reyes')->assertSee('2 results');
+        $this->get('/admin/volunteer-applications?search=joanna')->assertDontSee('joanna@', false)->assertSee('0 results');
+        $this->get('/admin/volunteer-applications?status=declined&approved=1')->assertSee('Joanna Reyes')->assertDontSee('Marco Santos');
         $this->get('/admin/volunteer-applications?status=received')->assertSee('Marco Santos')->assertDontSee('Joanna Reyes');
-        $this->get('/admin/volunteer-applications?status=nonsense')->assertSee('Marco Santos')->assertSee('Joanna Reyes');
+        $this->get('/admin/volunteer-applications?status=nonsense')->assertSee('Marco Santos')->assertDontSee('Joanna Reyes');
 
-        $csv = $this->get('/admin/volunteer-applications/export?status=approved')->streamedContent();
+        $this->assertStringNotContainsString('Race Director', $this->get('/admin/volunteer-applications/export')->streamedContent());
+        $csv = $this->get('/admin/volunteer-applications/export?status=declined&approved=1')->streamedContent();
         $this->assertStringContainsString('Race Director', $csv);
         $this->assertStringNotContainsString('Marco Santos', $csv);
     }

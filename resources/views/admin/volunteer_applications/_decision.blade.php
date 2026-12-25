@@ -7,11 +7,12 @@
 
     @if($application->isOpen())
     <p class="text-sm text-gray-500 mb-4">Approving makes them a RiCON volunteer. Roles are assigned for each race.</p>
-    <form method="POST" action="{{ route('admin.volunteer-applications.approve', $application) }}"
-        onsubmit="return confirm('Approve this volunteer? They will be emailed right away.')">
-        @csrf
-        <button type="submit" class="w-full px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors">Approve and Send Email</button>
-    </form>
+    <x-confirm-modal :action="route('admin.volunteer-applications.approve', $application)"
+        trigger="Approve and Send Email"
+        triggerClass="w-full px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors"
+        :title="'Approve ' . $application->full_name . '?'"
+        :message="'They become a RiCON volunteer, and we email ' . $application->email . ' right away.'"
+        confirmLabel="Approve and Send Email" />
     <a href="{{ route('admin.volunteer-applications.decline', $application) }}"
         class="block text-center mt-2 px-4 py-2 bg-gray-100 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-200 transition-colors">Decline…</a>
     @endif
@@ -30,7 +31,9 @@
 
     @unless($application->isOpen())
     <form method="POST" action="{{ route('admin.volunteer-applications.resendEmail', $application) }}" class="mt-4 pt-4 border-t border-gray-100"
-        onsubmit="return confirm('Send the decision email to this volunteer?')">
+        data-confirm="Send the decision email?"
+        data-confirm-message="It goes to {{ $application->email }} right away."
+        data-confirm-label="Send Email">
         @csrf
         <p class="text-sm mb-2 {{ $application->decision_emailed_at ? 'text-gray-500' : 'text-red-600' }}">
             {{ $application->decision_emailed_at ? 'Emailed ' . $application->decision_emailed_at->timezone('Asia/Manila')->format('M j, Y g:i A') : 'The email has not been sent.' }}
@@ -38,7 +41,9 @@
         <button type="submit" class="px-4 py-2 bg-gray-100 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-200 transition-colors">{{ $application->decision_emailed_at ? 'Send Again' : 'Send Email' }}</button>
     </form>
     <form method="POST" action="{{ route('admin.volunteer-applications.reopen', $application) }}" class="mt-4"
-        onsubmit="return confirm('Reopen this application so you can decide again?{{ $application->decision_emailed_at ? ' The volunteer was already emailed about the first decision.' : '' }} Reopening sends no email.')">
+        data-confirm="Reopen this application?"
+        data-confirm-message="You can decide again. {{ $application->decision_emailed_at ? 'They were already emailed about the first decision. ' : '' }}Reopening sends no email."
+        data-confirm-label="Reopen">
         @csrf
         <button type="submit" class="text-sm text-gray-600 underline hover:text-gray-900">Reopen application</button>
     </form>

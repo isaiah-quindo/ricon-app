@@ -43,7 +43,10 @@
                     <div class="flex items-center justify-end gap-2">
                         <a href="{{ route('admin.race-categories.edit', $category) }}" class="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">Edit</a>
                         @if($category->registrations_count === 0)
-                        <form method="POST" action="{{ route('admin.race-categories.destroy', $category) }}" onsubmit="return confirm('Delete this category? This cannot be undone.')">
+                        <form method="POST" action="{{ route('admin.race-categories.destroy', $category) }}" data-confirm="Delete {{ $category->name }}?"
+                            data-confirm-message="This cannot be undone."
+                            data-confirm-label="Delete Category"
+                            data-confirm-tone="red">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="px-3 py-1.5 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors">Delete</button>

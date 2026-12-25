@@ -1,4 +1,4 @@
-{{-- Race title and tabs, shown on every page inside a race. $tab — overview, categories, registrations or groups --}}
+{{-- Race title and tabs, shown on every page inside a race. $tab — overview, categories, registrations, groups or volunteers --}}
 @php
 $grayButton = 'px-4 py-2 bg-gray-100 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-200 transition-colors';
 $missing = $race->missingToOpen();
@@ -7,6 +7,7 @@ $tabs = [
     'categories'    => ['Categories', route('admin.races.categories.index', $race), $race->raceCategories()->count()],
     'registrations' => ['Registrations', route('admin.races.registrations', $race), $race->registrations()->count()],
     'groups'        => ['Groups', route('admin.races.registration-groups', $race), \App\Models\RegistrationGroup::groups()->forRace($race)->count()],
+    'volunteers'    => ['Volunteers', route('admin.races.volunteers.index', $race), $race->raceVolunteers()->active()->count()],
 ];
 @endphp
 

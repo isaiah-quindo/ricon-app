@@ -25,11 +25,17 @@
         <script>history.replaceState(null, '', location.pathname);</script>
         @endif
 
+        @foreach(['success' => 'bg-green-50 border-green-200 text-green-800', 'error' => 'bg-orange-50 border-orange-200 text-orange-900'] as $key => $colors)
+        @if(session($key))<p role="status" class="rounded-xl border text-lg font-semibold p-4 mb-6 {{ $colors }}">{{ session($key) }}</p>@endif
+        @endforeach
+
         @if($applications->contains('status', \App\Enums\VolunteerApplicationStatus::Approved))
-        <div class="bg-white border border-gray-200 rounded-2xl p-6 md:p-8 mb-6">
-            <h2 class="text-gray-900 font-bold text-xl mb-2">Volunteer for a race</h2>
-            <p class="text-gray-600 text-lg">We're not looking for volunteers for a race right now. We'll email you when we are.</p>
-        </div>
+        <h2 class="text-gray-900 font-bold text-2xl mb-4">Volunteer for a race</h2>
+        @forelse($races as $race)
+        @include('volunteer.partials.race', ['offer' => $offers[$race->id] ?? null])
+        @empty
+        <p class="bg-white border border-gray-200 rounded-2xl p-6 md:p-8 mb-6 text-gray-600 text-lg">We're not looking for volunteers for a race right now. We'll email you when we are.</p>
+        @endforelse
         @endif
 
         @forelse($applications as $application)

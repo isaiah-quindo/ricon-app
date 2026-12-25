@@ -84,6 +84,8 @@
         </div>
     </main>
 
+    <x-confirm-dialog />
+
     @stack('scripts')
 
 </body>

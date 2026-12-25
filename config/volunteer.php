@@ -9,12 +9,21 @@ return [
 
     'max_preferred_roles' => 3,
 
+    // When someone can help at a race: name, hours.
+    'times' => [
+        'overnight' => ['Overnight', '12 AM to 6 AM'],
+        'morning'   => ['Morning', '6 AM to 12 PM'],
+        'afternoon' => ['Afternoon', '12 PM to 6 PM'],
+        'evening'   => ['Evening', '6 PM to 12 AM'],
+    ],
+
     'role_categories' => [
         'course'  => 'Course & Trail',
         'ops'     => 'Operations & Logistics',
         'medical' => 'Medical & Safety',
         'media'   => 'Media & Comms',
         'finish'  => 'Finish Line',
+        'others'  => 'Others',
     ],
 
     'options' => [

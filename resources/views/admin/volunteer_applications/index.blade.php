@@ -29,7 +29,7 @@ return $currentDir === 'asc'
 
 {{-- Filters --}}
 <form method="GET" action="{{ route('admin.volunteer-applications.index') }}"
-    class="bg-white rounded-xl border border-gray-200 p-4 mb-4 flex flex-wrap items-end gap-3">
+    id="filters" class="bg-white rounded-xl border border-gray-200 p-4 mb-4 flex flex-wrap items-end gap-3">
 
     <div class="flex-1 min-w-40">
         <label class="block text-xs font-medium text-gray-500 mb-1.5">Search</label>
@@ -41,7 +41,8 @@ return $currentDir === 'asc'
         <label for="status" class="block text-xs font-medium text-gray-500 mb-1.5">Status</label>
         <select id="status" name="status" class="rounded-lg border border-gray-200 bg-white text-sm text-gray-700 pl-3 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
             <option value="">All</option>
-            @foreach(\App\Enums\VolunteerApplicationStatus::cases() as $status)
+            {{-- Approved has its own switch below. --}}
+            @foreach([\App\Enums\VolunteerApplicationStatus::Received, \App\Enums\VolunteerApplicationStatus::Declined] as $status)
             <option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ $status->name }}</option>
             @endforeach
         </select>
@@ -66,10 +67,15 @@ return $currentDir === 'asc'
     </a>
 
 </form>
-<div class="flex items-center justify-end mb-4 px-4">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4 px-4">
     <span class="text-sm text-gray-900">
-        {{ $applications->total() }} result{{ $applications->total() !== 1 ? 's' : '' }} ({{ $total }} total)
+        {{ $applications->total() }} result{{ $applications->total() !== 1 ? 's' : '' }}
     </span>
+    <label class="inline-flex items-center gap-2.5 text-sm text-gray-700 cursor-pointer">
+        <input type="checkbox" role="switch" name="approved" value="1" form="filters" onchange="this.form.submit()" @checked(request()->boolean('approved')) class="sr-only peer">
+        <span class="relative w-9 h-5 rounded-full bg-gray-300 peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-indigo-500 transition-colors after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4"></span>
+        Show approved
+    </label>
 </div>
 
 {{-- Table --}}
@@ -131,7 +137,7 @@ return $currentDir === 'asc'
                             <svg class="w-10 h-10 text-gray-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                             </svg>
-                            <p class="text-sm">{{ $total ? 'No applications match these filters.' : 'No volunteer applications yet.' }}</p>
+                            <p class="text-sm">{{ request('search') || request('status') ? 'No applications match these filters.' : 'No applications to review.' }}</p>
                         </div>
                     </td>
                 </tr>

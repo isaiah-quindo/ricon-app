@@ -20,6 +20,7 @@ $photos = [
     'medical' => ['file' => 'medic', 'alt' => 'A medic checking on a runner beside the ambulance'],
     'media'   => ['file' => 'finish-gong', 'alt' => 'A photographer and an emcee with a runner at the finish gong'],
     'finish'  => ['file' => 'medals', 'alt' => 'Volunteers laying out finisher medals'],
+    'others'  => ['file' => 'aid-supplies', 'alt' => 'Two volunteers carrying crates of aid station supplies'],
 ];
 @endphp
 
@@ -90,13 +91,17 @@ $photos = [
 {{-- ========================================================
          ROLES
     ======================================================== --}}
-<section id="roles" class="bg-gray-50 py-20 scroll-mt-16" x-data="{ area: 'course' }">
+@php
+// A group with no roles left has nothing to show.
+$areas = array_filter(config('volunteer.role_categories'), fn ($key) => $roles->contains('category', $key), ARRAY_FILTER_USE_KEY);
+@endphp
+<section id="roles" class="bg-gray-50 py-20 scroll-mt-16" x-data="{ area: '{{ array_key_first($areas) }}' }">
     <div class="mx-auto px-8" style="max-width:1280px;">
         <h2 class="text-3xl md:text-5xl font-bold text-gray-900 mb-4">Find your role</h2>
         <p class="text-gray-600 text-lg max-w-2xl mb-8 leading-relaxed">On the trail, at the finish line or behind a camera. Tell us up to 3 that interest you when you apply. Roles vary by race.</p>
 
         <div class="flex flex-wrap gap-2 mb-8">
-            @foreach(config('volunteer.role_categories') as $key => $label)
+            @foreach($areas as $key => $label)
             <button type="button" @click="area = '{{ $key }}'" :aria-pressed="area === '{{ $key }}'"
                 class="text-base font-semibold px-4 py-2 rounded-full border transition-colors"
                 :class="area === '{{ $key }}' ? 'bg-orange-600 border-orange-600 text-white' : 'border-gray-300 text-gray-700 hover:text-gray-900 hover:border-gray-900'">
@@ -105,7 +110,7 @@ $photos = [
             @endforeach
         </div>
 
-        @foreach(config('volunteer.role_categories') as $key => $label)
+        @foreach($areas as $key => $label)
         <div x-show="area === '{{ $key }}'" @if(! $loop->first) x-cloak @endif class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start">
             <img src="{{ asset('images/volunteer/' . $photos[$key]['file'] . '.webp') }}" alt="{{ $photos[$key]['alt'] }}" loading="lazy"
                 class="w-full aspect-[3/2] object-cover rounded-2xl lg:sticky lg:top-24">

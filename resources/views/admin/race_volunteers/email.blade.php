@@ -1,0 +1,59 @@
+{{-- Preview and send one of a race's volunteer emails. See RaceVolunteerEmailController. --}}
+@extends('layouts.admin')
+@section('title', $heading)
+
+@section('content')
+@php
+$perClick = \App\Http\Controllers\Admin\RaceVolunteerEmailController::PER_CLICK;
+$now = min($count, $perClick);
+@endphp
+
+<a href="{{ route('admin.races.volunteers.index', $race) }}" class="inline-flex items-center gap-1.5 mb-6 text-sm text-gray-500 hover:text-gray-700 transition-colors">
+    <x-heroicon-o-chevron-left class="stroke-2 w-4 h-4" /> Back to {{ $race->name }} volunteers
+</a>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+        <h1 class="text-lg font-bold text-gray-900 mb-1">{{ $heading }}</h1>
+        <p class="text-sm text-gray-600 mb-4">{{ $intro }}</p>
+
+        @if($blocked)
+        <p class="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5">{{ $blocked }}</p>
+        @elseif(! $count)
+        <p class="text-sm text-gray-900 font-medium">There's nobody to email right now.</p>
+        @else
+        <p class="text-sm font-medium text-gray-900 mb-2">{{ $count === 1 ? '1 person' : "{$count} people" }} will get this{{ $count > $perClick ? ", {$perClick} at a time" : '' }}:</p>
+        <div class="max-h-80 overflow-y-auto border border-gray-200 rounded-lg mb-5">
+            <table class="w-full text-sm text-left">
+                <thead class="sticky top-0 bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                    <tr><th class="px-3 py-2">Name</th><th class="px-3 py-2">{{ $column }}</th></tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    @foreach($people as [$name, $detail])
+                    <tr class="align-top">
+                        <td class="px-3 py-2 font-medium text-gray-900">{{ $name }}</td>
+                        <td class="px-3 py-2 text-gray-600 [overflow-wrap:anywhere]">{{ $detail }}</td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        <form method="POST" action="{{ $action }}" onsubmit="this.querySelector('button').disabled = true">
+            @csrf
+            <button type="submit" class="w-full px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors">Send {{ $now }} {{ Str::plural('Email', $now) }}</button>
+        </form>
+        @endif
+
+        @if($noAccount)
+        <p class="text-sm text-gray-600 mt-5 pt-4 border-t border-gray-100">{{ $noAccount === 1 ? '1 approved volunteer has' : "{$noAccount} approved volunteers have" }} no account, so they can't offer online and won't get this. You can add them yourself with Add Volunteer.</p>
+        @endif
+    </div>
+
+    @if($preview)
+    <div class="lg:col-span-2 bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <p class="px-5 py-3 border-b border-gray-100 text-sm"><span class="text-gray-500">Subject:</span> <span class="font-medium text-gray-800">{{ $subject }}</span></p>
+        <iframe title="Email preview" sandbox="" srcdoc="{{ $preview }}" class="w-full h-[680px]"></iframe>
+    </div>
+    @endif
+</div>
+@endsection

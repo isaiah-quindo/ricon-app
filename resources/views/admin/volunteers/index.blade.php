@@ -51,7 +51,7 @@ $head = 'px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase track
         <table class="min-w-full divide-y divide-gray-100">
             <thead class="bg-gray-50">
                 <tr>
-                    @foreach(['Name', 'Mobile', 'City / Province', 'Shirt', 'Interested in', 'Since', 'Actions'] as $column)
+                    @foreach(['Name', 'City / Province', 'Shirt', 'Interested in', 'Date approved', 'Actions'] as $column)
                     <th class="{{ $head }}">{{ $column }}</th>
                     @endforeach
                 </tr>
@@ -63,7 +63,6 @@ $head = 'px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase track
                         <p class="font-semibold text-gray-900">{{ $volunteer->full_name }}</p>
                         <a href="mailto:{{ $volunteer->email }}" class="text-xs text-gray-500 hover:text-indigo-600 hover:underline">{{ $volunteer->email }}</a>
                     </td>
-                    <td class="px-5 py-4 whitespace-nowrap"><a href="tel:{{ $volunteer->mobile_number }}" class="hover:text-indigo-600 hover:underline">{{ $volunteer->mobile_number }}</a></td>
                     <td class="px-5 py-4">{{ $volunteer->city_province }}</td>
                     <td class="px-5 py-4">{{ $volunteer->shirt_size }}</td>
                     <td class="px-5 py-4 min-w-48">{{ implode(', ', $volunteer->roleNames()) }}</td>
@@ -75,7 +74,7 @@ $head = 'px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase track
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="7" class="px-5 py-12 text-center text-gray-500">
+                    <td colspan="6" class="px-5 py-12 text-center text-gray-500">
                         @if($total)
                         No volunteers match these filters.
                         @else

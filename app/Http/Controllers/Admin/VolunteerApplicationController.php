@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\RaceVolunteerStatus;
 use App\Enums\VolunteerApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Mail\VolunteerApplicationApproved;
@@ -16,9 +17,7 @@ class VolunteerApplicationController extends Controller
 {
     public function index(Request $request)
     {
-        $applications = VolunteerApplication::with(['preferredRoles', 'reviewer'])
-            ->when($request->search, fn($q) => $q->search($request->search))
-            ->when($this->statusFilter($request), fn($q, $status) => $q->where('status', $status))
+        $applications = $this->filtered($request)->with(['preferredRoles', 'reviewer'])
             ->when(true, function ($q) use ($request) {
                 $sortable = ['full_name', 'email', 'created_at'];
                 $sort = in_array($request->sort, $sortable) ? $request->sort : 'created_at';
@@ -30,7 +29,6 @@ class VolunteerApplicationController extends Controller
 
         return view('admin.volunteer_applications.index', [
             'applications' => $applications,
-            'total'        => VolunteerApplication::count(),
         ]);
     }
 
@@ -108,6 +106,11 @@ class VolunteerApplicationController extends Controller
                 return 'This volunteer has applied again since. Review their newer application instead.';
             }
 
+            $assigned = $current->raceVolunteers()->where('status', RaceVolunteerStatus::Assigned)->whereHas('race', fn ($q) => $q->needingVolunteers())->with('race')->first();
+            if ($assigned) {
+                return "{$current->full_name} has a role at {$assigned->race->name}. Move them to the waitlist there first.";
+            }
+
             $current->forceFill([
                 'status'              => VolunteerApplicationStatus::Received,
                 'reviewed_by'         => null,
@@ -179,16 +182,24 @@ class VolunteerApplicationController extends Controller
         return $request->validate(['decision_note' => ['nullable', 'string', 'max:1000']])['decision_note'] ?? null;
     }
 
-    private function statusFilter(Request $request): ?VolunteerApplicationStatus
+    /** Approved people live on the Volunteers page, so they only show here with "Show approved" on. */
+    private function filtered(Request $request)
     {
-        return is_string($request->status) ? VolunteerApplicationStatus::tryFrom($request->status) : null;
+        $statuses = $request->status === VolunteerApplicationStatus::Received->value || $request->status === VolunteerApplicationStatus::Declined->value
+            ? [$request->status]
+            : [VolunteerApplicationStatus::Received, VolunteerApplicationStatus::Declined];
+
+        if ($request->boolean('approved')) {
+            $statuses[] = VolunteerApplicationStatus::Approved;
+        }
+
+        return VolunteerApplication::whereIn('status', $statuses)
+            ->when($request->search, fn($q) => $q->search($request->search));
     }
 
     public function export(Request $request)
     {
-        $applications = VolunteerApplication::with(['preferredRoles', 'reviewer'])
-            ->when($request->search, fn($q) => $q->search($request->search))
-            ->when($this->statusFilter($request), fn($q, $status) => $q->where('status', $status))
+        $applications = $this->filtered($request)->with(['preferredRoles', 'reviewer'])
             ->latest()
             ->get();
 

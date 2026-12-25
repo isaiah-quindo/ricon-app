@@ -18,7 +18,10 @@
 @if($categories->isNotEmpty())
 @include('admin.races._category_breakdown')
 @else
-<form method="POST" action="{{ route('admin.races.destroy', $race) }}" class="mt-6" onsubmit="return confirm('Delete this race? This cannot be undone.')">
+<form method="POST" action="{{ route('admin.races.destroy', $race) }}" class="mt-6" data-confirm="Delete {{ $race->name }}?"
+    data-confirm-message="This cannot be undone."
+    data-confirm-label="Delete Race"
+    data-confirm-tone="red">
     @csrf
     @method('DELETE')
     <button type="submit" class="text-sm font-medium text-red-600 hover:underline">Delete race</button>

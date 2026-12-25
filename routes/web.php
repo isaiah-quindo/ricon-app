@@ -11,14 +11,19 @@ use App\Http\Controllers\Admin\RegistrationController as AdminRegistrationContro
 use App\Http\Controllers\Admin\RegistrationGroupController;
 use App\Http\Controllers\Admin\RaceCategoryController;
 use App\Http\Controllers\Admin\RaceController;
+use App\Http\Controllers\Admin\RaceVolunteerController;
+use App\Http\Controllers\Admin\RaceVolunteerEmailController;
+use App\Http\Controllers\Admin\RaceVolunteerSetupController;
 use App\Http\Controllers\Admin\DiscountCodeController;
 use App\Http\Controllers\Admin\TrainingSignupController;
 use App\Http\Controllers\Admin\GrantApplicationController as AdminGrantApplicationController;
 use App\Http\Controllers\Admin\VolunteerApplicationController as AdminVolunteerApplicationController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\VolunteerApplicationController;
+use App\Http\Controllers\VolunteerOfferController;
 use App\Http\Controllers\VolunteerPortalController;
 use App\Http\Controllers\Admin\VolunteerController as AdminVolunteerController;
+use App\Http\Controllers\Admin\VolunteerRoleController;
 use App\Http\Controllers\Admin\VolunteerMembershipController as AdminVolunteerMembershipController;
 use App\Http\Controllers\QuizLeadController;
 use App\Http\Controllers\ShopController;
@@ -124,6 +129,13 @@ Route::prefix('volunteer')->name('volunteer.')->group(function () {
     // Any account with a verified email. Shows that account's own records only.
     Route::get('/dashboard', VolunteerPortalController::class)
         ->middleware(['auth', 'verified'])->name('dashboard');
+
+    // Offering to help at one race. Approved volunteers only, checked in the controller.
+    Route::middleware(['auth', 'verified'])->prefix('races/{race:slug}')->name('offer.')->group(function () {
+        Route::get('/', [VolunteerOfferController::class, 'edit'])->name('edit');
+        Route::put('/', [VolunteerOfferController::class, 'update'])->middleware('throttle:20,1')->name('update');
+        Route::delete('/', [VolunteerOfferController::class, 'withdraw'])->name('withdraw');
+    });
 });
 
 // ----------------------------------------------------------
@@ -165,6 +177,19 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/races/{race}/registrations', [AdminRegistrationController::class, 'index'])->name('races.registrations');
     Route::get('/races/{race}/registration-groups', [RegistrationGroupController::class, 'index'])->name('races.registration-groups');
     Route::patch('/races/{race}/status', [RaceController::class, 'updateStatus'])->name('races.updateStatus');
+    Route::prefix('races/{race}/volunteers')->name('races.volunteers.')->scopeBindings()->group(function () {
+        Route::get('/', [RaceVolunteerController::class, 'index'])->name('index');
+        Route::post('/', [RaceVolunteerController::class, 'store'])->name('store');
+        Route::get('/export', [RaceVolunteerController::class, 'export'])->name('export');
+        Route::get('/setup', [RaceVolunteerSetupController::class, 'edit'])->name('setup');
+        Route::put('/setup', [RaceVolunteerSetupController::class, 'update'])->name('setup.update');
+        Route::patch('/open', [RaceVolunteerSetupController::class, 'toggle'])->name('toggle');
+        Route::get('/invite', [RaceVolunteerEmailController::class, 'invite'])->name('invite');
+        Route::post('/invite', [RaceVolunteerEmailController::class, 'sendInvites'])->name('invite.send');
+        Route::get('/assignments', [RaceVolunteerEmailController::class, 'assignments'])->name('assignments');
+        Route::post('/assignments', [RaceVolunteerEmailController::class, 'sendAssignments'])->name('assignments.send');
+        Route::patch('/{raceVolunteer}', [RaceVolunteerController::class, 'update'])->name('update');
+    });
     Route::resource('races.race-categories', RaceCategoryController::class)
         ->only(['index', 'create', 'store'])
         ->names('races.categories');
@@ -192,6 +217,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     });
 
     // Volunteer applications
+    // The shared list of roles, edited from a race's Roles and Days page.
+    Route::resource('volunteer-roles', VolunteerRoleController::class)->only(['store', 'update', 'destroy']);
     Route::get('/volunteers', [AdminVolunteerController::class, 'index'])->name('volunteers.index');
     Route::get('/volunteers/export', [AdminVolunteerController::class, 'export'])->name('volunteers.export');
 

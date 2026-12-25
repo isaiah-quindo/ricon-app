@@ -193,7 +193,9 @@ $field = 'w-full rounded-lg border border-gray-200 text-sm px-3.5 py-2.5 focus:o
                     <input type="checkbox" name="send_email" value="1" checked class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
                     Email the buyer a confirmation
                 </label>
-                <button type="submit" onclick="return confirm('Confirm payment for {{ $order->reference }}?')"
+                <button type="submit" data-confirm="Confirm payment for {{ $order->reference }}?"
+                    data-confirm-message="The buyer gets a confirmation email if that box is ticked."
+                    data-confirm-label="Confirm Payment"
                     class="w-full px-4 py-2.5 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -212,7 +214,10 @@ $field = 'w-full rounded-lg border border-gray-200 text-sm px-3.5 py-2.5 focus:o
                     <label class="block text-xs font-medium text-gray-600 mb-1.5">Reason (included in the email)</label>
                     <textarea name="reason" rows="3" placeholder="e.g. The receipt shows ₱650 but the order total is ₱800."
                         class="{{ $field }} resize-none mb-2"></textarea>
-                    <button type="submit" onclick="return confirm('Reject {{ $order->reference }}? Items go back to stock and the buyer is emailed.')"
+                    <button type="submit" data-confirm="Reject {{ $order->reference }}?"
+                        data-confirm-message="Items go back to stock, and we email the buyer right away."
+                        data-confirm-label="Reject and Email Buyer"
+                        data-confirm-tone="red"
                         class="w-full px-4 py-2.5 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 transition-colors">
                         Reject &amp; Email Buyer
                     </button>
@@ -302,7 +307,9 @@ $field = 'w-full rounded-lg border border-gray-200 text-sm px-3.5 py-2.5 focus:o
                     <option value="{{ $value }}" @selected($order->status === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
-                <button type="submit" onclick="return confirm('Change the status of {{ $order->reference }}?')"
+                <button type="submit" data-confirm="Change the status of {{ $order->reference }}?"
+                    data-confirm-message="No email is sent. Cancelling or rejecting returns items to stock."
+                    data-confirm-label="Change Status"
                     class="px-4 py-2 bg-gray-800 text-white text-sm font-medium rounded-lg hover:bg-gray-900 transition-colors">Save</button>
             </form>
             @if($order->status_changed_at)

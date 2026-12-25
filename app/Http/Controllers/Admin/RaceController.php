@@ -133,6 +133,10 @@ class RaceController extends Controller
             return back()->with('error', "{$race->name} has categories, so it can't be deleted. Close it instead.");
         }
 
+        if ($race->raceVolunteers()->exists()) {
+            return back()->with('error', "{$race->name} has volunteers, so it can't be deleted.");
+        }
+
         $race->delete();
 
         return redirect()->route('admin.races.index')->with('success', 'Race deleted.');

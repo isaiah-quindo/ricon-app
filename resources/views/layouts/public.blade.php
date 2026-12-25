@@ -228,6 +228,8 @@
         </div>
     </footer>
 
+    <x-confirm-dialog />
+
     @stack('scripts')
 
 </body>

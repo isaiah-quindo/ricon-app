@@ -10,6 +10,11 @@ $cards = array_filter([
     ['volunteers', 'Volunteer Applications', 'To review', 'hand-raised', route('admin.volunteer-applications.index', ['status' => 'received'])],
 ], fn ($card) => $waiting[$card[0]] > 0);
 
+foreach ($offers as $race) {
+    $waiting["offers-{$race->id}"] = $race->offers_count;
+    $cards[] = ["offers-{$race->id}", 'Volunteers to Assign', $race->name, 'hand-raised', route('admin.races.volunteers.index', [$race, 'status' => 'offered'])];
+}
+
 $heading = 'text-base font-semibold text-gray-800';
 $cell = 'px-6 py-4 text-sm text-gray-700';
 $series = [
