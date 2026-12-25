@@ -89,7 +89,7 @@ class RegistrationController extends Controller
 
         // Upload before opening the transaction. A failed upload then leaves nothing
         // behind, whereas a failed transaction only orphans an unreferenced S3 object.
-        $path = $request->file('proof_of_payment')->store('payment_proofs', 's3');
+        $path = PaymentProof::storeFile($request->file('proof_of_payment'), 'payment_proofs');
 
         DB::transaction(function () use ($participants, $submittedCode, $path, $paymentMethod, $pricedAt) {
             $this->ensureSlotsAvailable($participants, lock: true);
@@ -178,7 +178,7 @@ class RegistrationController extends Controller
     ): RedirectResponse {
         $this->ensureSlotsAvailable($participants);
 
-        $path = $proof->store('payment_proofs', 's3');
+        $path = PaymentProof::storeFile($proof, 'payment_proofs');
 
         $group = DB::transaction(function () use ($participants, $path, $paymentMethod, $organizer, $pricedAt) {
             $this->ensureSlotsAvailable($participants, lock: true);

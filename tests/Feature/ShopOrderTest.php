@@ -131,6 +131,18 @@ class ShopOrderTest extends TestCase
         $this->get(route('shop.success'))->assertOk()->assertSee($order->reference);
     }
 
+    public function test_no_order_is_placed_when_the_proof_cannot_be_saved(): void
+    {
+        $cap = $this->stocked('trail-cap', 'Khaki', null, 5);
+        // Same as S3 refusing the upload: no exception, just false.
+        config(['filesystems.disks.s3' => ['driver' => 'local', 'root' => __FILE__]]);
+        Storage::forgetDisk('s3');
+
+        $this->checkout([['variant_id' => $cap->id, 'quantity' => 2]])->assertSessionHasErrors('proof_of_payment');
+        $this->assertSame([0, 5], [Order::count(), $cap->fresh()->stock]);
+        Mail::assertNothingOutgoing();
+    }
+
     public function test_success_page_without_an_order_goes_back_to_the_shop(): void
     {
         $this->get(route('shop.success'))->assertRedirect(route('shop.index'));

@@ -47,7 +47,17 @@ return [
             'report' => false,
         ],
 
-        's3' => [
+        // During local development, uploads stay on this computer (storage/app/uploads) instead of S3.
+        // Everything that says disk 's3' works the same either way.
+        's3' => env('APP_ENV') === 'local' ? [
+            'driver' => 'local',
+            'root' => storage_path('app/uploads'),
+            'url' => '/uploads',
+            'visibility' => 'public',
+            'serve' => true,
+            'throw' => false,
+            'report' => true,
+        ] : [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
@@ -57,7 +67,7 @@ return [
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             'throw' => false,
-            'report' => false,
+            'report' => true,
         ],
 
     ],

@@ -75,7 +75,7 @@ On approval, `Registration::assignBibNumber()` auto-assigns the next sequential 
 - Public site uses dark theme with orange CTAs; admin uses gray/white theme
 
 ### Storage & Mail
-- Payment proof images → AWS S3 (`s3` disk)
+- Payment proof images → AWS S3 (`s3` disk). With `APP_ENV=local` that disk is `storage/app/uploads`. Save receipts with `PaymentProof::storeFile()`, which stops the form if saving fails
 - Volunteer photos → the `config('volunteer.photo_disk')` disk (`s3`, or `local` when `APP_ENV=local`). Private, served by `VolunteerPhotoController`; show them with `<x-avatar>`
 - Emails sent via **Resend** (`App\Mail\RegistrationApproved`, `App\Mail\RegistrationRejected`) using Markdown templates in `resources/views/emails/registration/`
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\PaymentProof;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Illuminate\Http\RedirectResponse;
@@ -92,7 +93,7 @@ class ShopController extends Controller
         $area = $validated['shipping_area'];
         $pickup = $area === 'pickup';
 
-        $path = $request->file('proof_of_payment')->store('shop_payment_proofs', 's3');
+        $path = PaymentProof::storeFile($request->file('proof_of_payment'), 'shop_payment_proofs');
 
         $order = DB::transaction(function () use ($validated, $quantities, $variants, $area, $pickup, $path) {
             $subtotal = $quantities->sum(fn($qty, $id) => $variants[$id]->product->price * $qty);

@@ -55,6 +55,20 @@ class IndividualRegistrationTest extends TestCase
         $this->assertCount(1, Storage::disk('s3')->allFiles('payment_proofs'));
     }
 
+    public function test_nothing_is_registered_when_the_proof_cannot_be_saved(): void
+    {
+        $category = RaceCategory::factory()->priced(3000)->create();
+        // Same as S3 refusing the upload: no exception, just false.
+        config(['filesystems.disks.s3' => ['driver' => 'local', 'root' => __FILE__]]);
+        Storage::forgetDisk('s3');
+
+        foreach (['registration.store' => 1, 'registration.group.store' => 5] as $route => $people) {
+            $this->post($this->raceRoute($route), $this->payload($this->participants($category, $people)))->assertSessionHasErrors('proof_of_payment');
+        }
+        $this->assertSame([0, 0], [Registration::count(), RegistrationGroup::count()]);
+        Mail::assertNothingOutgoing();
+    }
+
     public function test_a_discount_code_applies(): void
     {
         $category = RaceCategory::factory()->priced(3000)->create();
