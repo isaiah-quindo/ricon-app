@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Mail\RaceVolunteerPlaced;
 use App\Mail\RaceVolunteersNeeded;
+use App\Mail\VolunteerRewardEarned;
 use App\Models\Race;
 use App\Models\RaceVolunteer;
 use App\Models\VolunteerApplication;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * The two emails a race sends its volunteers. Both are previewed first and only sent by a click.
+ * The emails a race sends its volunteers. Each is previewed first and only sent by a click.
  * Each person is marked before their email goes out, so a double click can't send it twice.
  */
 class RaceVolunteerEmailController extends Controller
@@ -119,6 +120,55 @@ class RaceVolunteerEmailController extends Controller
                 ];
             }),
             fn () => $race->raceVolunteers()->toEmail()->count(),
+        );
+    }
+
+    public function rewards(Request $request, Race $race)
+    {
+        $waiting = $race->raceVolunteers()->toEmailReward()->with(['application', 'race']);
+        $people  = $waiting->clone()->orderBy('created_at')->limit(self::PER_CLICK)->get();
+        $shown   = $this->shown($request, $people);
+        $mail    = $shown ? new VolunteerRewardEarned($shown, $shown->emailed_hours !== null) : null;
+
+        return view('admin.race_volunteers.email', [
+            'race'      => $race,
+            'heading'   => 'Send rewards email',
+            'intro'     => 'Tells people their hours, what they earned and when to use it by. It only goes to people who have not been told yet, or whose hours changed.',
+            'count'     => $waiting->count(),
+            'column'    => 'Reward',
+            'people'    => $people->map(fn ($v) => [$v->id, $v->application->full_name, "{$v->hours} h, " . ($v->rewardLabel() ?? 'no credit')]),
+            'shown'     => $shown?->id,
+            'to'        => $shown?->application->email,
+            'noAccount' => 0,
+            'action'    => route('admin.races.volunteers.rewards.send', $race),
+            'blocked'   => null,
+            'subject'   => $mail?->envelope()->subject,
+            'preview'   => $mail?->render(),
+        ]);
+    }
+
+    public function sendRewards(Race $race): RedirectResponse
+    {
+        return $this->sendAll(
+            $race,
+            $race->raceVolunteers()->toEmailReward()->orderBy('created_at')->limit(self::PER_CLICK)->get(),
+            fn ($row) => DB::transaction(function () use ($row) {
+                $volunteer = RaceVolunteer::with(['application', 'race'])->lockForUpdate()->find($row->id);
+
+                // The hours may have been cleared since the list was read.
+                if (! $volunteer?->needsRewardEmail()) {
+                    return null;
+                }
+
+                $before = $volunteer->emailed_hours;
+                $volunteer->forceFill(['emailed_hours' => $volunteer->hours])->save();
+
+                return [
+                    fn () => Mail::to($volunteer->application->email)->send(new VolunteerRewardEarned($volunteer, $before !== null)),
+                    fn () => $volunteer->forceFill(['emailed_hours' => $before])->save(),
+                ];
+            }),
+            fn () => $race->raceVolunteers()->toEmailReward()->count(),
         );
     }
 

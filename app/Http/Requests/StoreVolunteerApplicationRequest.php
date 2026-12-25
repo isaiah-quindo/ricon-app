@@ -27,7 +27,7 @@ class StoreVolunteerApplicationRequest extends FormRequest
     {
         // Someone logged in applies as themselves, so account fields are only asked of new people.
         $account = $this->user() ? [] : [
-            'full_name' => ['required', 'string', 'max:255'],
+            ...User::NAME_RULES,
             'email'     => ['required', 'email', 'max:255', Rule::unique(User::class)],
             'password'  => ['required', 'confirmed', Password::defaults()],
         ];

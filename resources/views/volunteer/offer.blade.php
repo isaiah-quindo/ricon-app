@@ -1,6 +1,5 @@
-@extends('layouts.public')
+@extends('layouts.account')
 @section('title', 'Volunteer for ' . $race->name)
-@section('theme', 'light')
 
 @section('content')
 @php
@@ -9,9 +8,9 @@ $picked = old('roles', $liked);
 $free = old('availability', $offer?->availability ?? []);
 $isChange = $offer?->status === \App\Enums\RaceVolunteerStatus::Offered;
 @endphp
-<section class="bg-gray-50 min-h-screen pt-32 pb-20">
-    <div class="mx-auto px-8" style="max-width:900px;">
-        <a href="{{ route('volunteer.dashboard') }}" class="inline-flex items-center gap-1.5 -ml-1 py-1 text-base font-medium text-gray-600 hover:text-orange-700 mb-5 transition-colors">
+<section>
+    <div class="mx-auto px-6 sm:px-8" style="max-width:900px;">
+        <a href="{{ route('dashboard') }}" class="inline-flex items-center gap-1.5 -ml-1 py-1 text-base font-medium text-gray-600 hover:text-orange-700 mb-5 transition-colors">
             <x-heroicon-o-chevron-left class="stroke-2 w-5 h-5" /> Back
         </a>
         <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Volunteer for {{ $race->name }}</h1>

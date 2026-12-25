@@ -1,20 +1,20 @@
-@extends('layouts.public')
-@section('title', 'My Details')
-@section('theme', 'light')
+@extends('layouts.account')
+@section('title', $person ? 'My Details' : 'My Account')
 
 @section('content')
 @php
 // Not $max: the text partial reads that as a character limit.
 $maxRoles = config('volunteer.max_preferred_roles');
-$picked = (array) old('preferred_roles', $person->preferredRoles->pluck('id')->all());
+$picked = (array) old('preferred_roles', $person?->preferredRoles->pluck('id')->all());
 $button = 'w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors';
 @endphp
-<section class="bg-gray-50 min-h-screen pt-32 pb-20">
+<section>
     <div class="mx-auto px-6 sm:px-8" style="max-width:900px;">
-        <a href="{{ route('volunteer.dashboard') }}" class="inline-flex items-center gap-1.5 -ml-1 py-1 text-base font-medium text-gray-600 hover:text-orange-700 mb-5 transition-colors">
+        <a href="{{ route('dashboard') }}" class="inline-flex items-center gap-1.5 -ml-1 py-1 text-base font-medium text-gray-600 hover:text-orange-700 mb-5 transition-colors">
             <x-heroicon-o-chevron-left class="stroke-2 w-5 h-5" /> Back
         </a>
-        <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-8">My details</h1>
+        <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-3">{{ $person ? 'My details' : 'My account' }}</h1>
+        <p class="text-gray-600 text-lg mb-8">You log in with <strong class="text-gray-900 [overflow-wrap:anywhere]">{{ $user->email }}</strong>. To change your name or email, write to <a href="mailto:partnership@ricon.ph" class="text-orange-700 font-semibold hover:underline">partnership@ricon.ph</a>.</p>
 
         @foreach([$errors->getBag('default'), $errors->getBag('updatePassword')] as $bag)
         @if($bag->any())
@@ -30,6 +30,8 @@ $button = 'w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orang
         <p role="status" class="rounded-xl border bg-green-50 border-green-200 text-green-800 text-lg font-semibold p-4 mb-6">Your password is changed.</p>
         @endif
 
+        {{-- Volunteers only. --}}
+        @if($person)
         <section class="bg-white border border-gray-200 rounded-2xl p-6 md:p-9 mb-8 flex flex-wrap items-center gap-6">
             <x-avatar :user="$user" class="w-24 h-24 text-4xl" />
             <div class="flex-1 min-w-56">
@@ -59,7 +61,6 @@ $button = 'w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orang
         <form method="POST" action="{{ route('volunteer.details.update') }}" class="bg-white border border-gray-200 rounded-2xl p-6 md:p-9 mb-8">
             @csrf
             @method('PUT')
-            <p class="text-gray-600 text-lg mb-6">You log in with <strong class="text-gray-900 [overflow-wrap:anywhere]">{{ $user->email }}</strong>. To change your name or email, write to <a href="mailto:partnership@ricon.ph" class="text-orange-700 font-semibold hover:underline">partnership@ricon.ph</a>.</p>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-9">
                 @include('volunteer.partials.text', ['name' => 'mobile_number', 'label' => 'Mobile Number', 'type' => 'tel', 'required' => true, 'min' => 7, 'max' => 50, 'autocomplete' => 'tel', 'value' => old('mobile_number', $person->mobile_number)])
                 @include('volunteer.partials.text', ['name' => 'city_province', 'label' => 'City / Province', 'required' => true, 'value' => old('city_province', $person->city_province)])
@@ -76,6 +77,7 @@ $button = 'w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orang
             </fieldset>
             <button type="submit" class="{{ $button }}">Save Details</button>
         </form>
+        @endif
 
         <form method="POST" action="{{ route('password.update') }}" class="bg-white border border-gray-200 rounded-2xl p-6 md:p-9">
             @csrf
@@ -98,6 +100,7 @@ $button = 'w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orang
 @include('volunteer.partials.styles')
 @endsection
 
+@if($person)
 @push('scripts')
 <script>
     // Phone photos are often bigger than the server accepts. This cuts a square from the middle and shrinks it,
@@ -141,3 +144,4 @@ $button = 'w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orang
     })();
 </script>
 @endpush
+@endif

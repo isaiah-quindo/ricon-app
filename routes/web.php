@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\RaceCategoryController;
 use App\Http\Controllers\Admin\RaceController;
 use App\Http\Controllers\Admin\RaceVolunteerController;
 use App\Http\Controllers\Admin\RaceVolunteerEmailController;
+use App\Http\Controllers\Admin\RaceVolunteerHoursController;
 use App\Http\Controllers\Admin\RaceVolunteerSetupController;
 use App\Http\Controllers\Admin\DiscountCodeController;
 use App\Http\Controllers\Admin\TrainingSignupController;
@@ -20,11 +21,14 @@ use App\Http\Controllers\Admin\GrantApplicationController as AdminGrantApplicati
 use App\Http\Controllers\Admin\VolunteerApplicationController as AdminVolunteerApplicationController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\VolunteerApplicationController;
-use App\Http\Controllers\VolunteerDetailsController;
+use App\Http\Controllers\AccountDetailsController;
 use App\Http\Controllers\VolunteerPhotoController;
 use App\Http\Controllers\VolunteerOfferController;
-use App\Http\Controllers\VolunteerPortalController;
+use App\Http\Controllers\UserDashboardController;
+use App\Http\Controllers\MyRacesController;
+use App\Http\Controllers\RunnerAccountController;
 use App\Http\Controllers\Admin\VolunteerController as AdminVolunteerController;
+use App\Http\Controllers\Admin\VolunteerRewardController;
 use App\Http\Controllers\Admin\VolunteerRoleController;
 use App\Http\Controllers\Admin\VolunteerMembershipController as AdminVolunteerMembershipController;
 use App\Http\Controllers\QuizLeadController;
@@ -100,13 +104,39 @@ Route::redirect('/register-admin/group', '/register');
 Route::get('/register', [RegistrationController::class, 'index'])->name('registration.index');
 Route::prefix('register/{race:slug}')->name('registration.')->group(function () {
     Route::get('/', [RegistrationController::class, 'create'])->name('create');
-    Route::post('/', [RegistrationController::class, 'store'])->name('store');
+    // Each entry emails the addresses typed in. The limit is high because many phones share one address.
+    Route::post('/', [RegistrationController::class, 'store'])->middleware('throttle:30,1,race-entry')->name('store');
     // Group registration (5+ participants, volume discount, no discount codes)
     Route::get('/group', [RegistrationController::class, 'createGroup'])->name('group.create');
-    Route::post('/group', [RegistrationController::class, 'storeGroup'])->name('group.store');
+    Route::post('/group', [RegistrationController::class, 'storeGroup'])->middleware('throttle:30,1,race-entry')->name('group.store');
     Route::post('/validate-discount', [RegistrationController::class, 'validateDiscount'])
         ->middleware('throttle:20,1')->name('validateDiscount');
     Route::get('/success', [RegistrationController::class, 'success'])->name('success');
+});
+
+// ----------------------------------------------------------
+// Everyone's own page, volunteers included. Shows that account's own records only.
+// ----------------------------------------------------------
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/dashboard', UserDashboardController::class)->name('dashboard');
+    Route::get('/account', [AccountDetailsController::class, 'edit'])->name('account.edit');
+});
+Route::redirect('/my-races', '/dashboard');
+
+// ----------------------------------------------------------
+// Runners: an account from the link in a race email, then editing their entries
+// ----------------------------------------------------------
+
+Route::prefix('my-races')->name('runner.')->group(function () {
+    Route::get('/account', [RunnerAccountController::class, 'create'])->name('account.create');
+    Route::post('/account', [RunnerAccountController::class, 'store'])->middleware('throttle:10,1,runner-account')->name('account.store');
+    Route::post('/account/resend', [RunnerAccountController::class, 'resend'])->middleware('throttle:3,1,runner-resend')->name('account.resend');
+
+    Route::middleware(['auth', 'verified'])->group(function () {
+        Route::get('/{registration}/edit', [MyRacesController::class, 'edit'])->whereUuid('registration')->name('races.edit');
+        Route::put('/{registration}', [MyRacesController::class, 'update'])->whereUuid('registration')->name('races.update');
+    });
 });
 
 Route::prefix('training')->name('training.')->group(function () {
@@ -119,7 +149,7 @@ Route::prefix('training')->name('training.')->group(function () {
 });
 
 // ----------------------------------------------------------
-// Volunteers: public landing page and application, then their own dashboard
+// Volunteers: public landing page and application, then the races they help at
 // ----------------------------------------------------------
 
 Route::prefix('volunteer')->name('volunteer.')->group(function () {
@@ -128,13 +158,12 @@ Route::prefix('volunteer')->name('volunteer.')->group(function () {
     Route::post('/apply', [VolunteerApplicationController::class, 'store'])
         ->middleware('throttle:10,1')->name('apply.store');
 
-    // Any account with a verified email. Shows that account's own records only.
-    Route::get('/dashboard', VolunteerPortalController::class)
-        ->middleware(['auth', 'verified'])->name('dashboard');
+    // Older links, still in emails.
+    Route::redirect('/dashboard', '/dashboard');
+    Route::redirect('/details', '/account');
 
     Route::middleware(['auth', 'verified'])->group(function () {
-        Route::get('/details', [VolunteerDetailsController::class, 'edit'])->name('details.edit');
-        Route::put('/details', [VolunteerDetailsController::class, 'update'])->name('details.update');
+        Route::put('/details', [AccountDetailsController::class, 'update'])->name('details.update');
         Route::put('/photo', [VolunteerPhotoController::class, 'update'])->name('photo.update');
         Route::delete('/photo', [VolunteerPhotoController::class, 'destroy'])->name('photo.destroy');
     });
@@ -200,7 +229,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::post('/invite', [RaceVolunteerEmailController::class, 'sendInvites'])->name('invite.send');
         Route::get('/assignments', [RaceVolunteerEmailController::class, 'assignments'])->name('assignments');
         Route::post('/assignments', [RaceVolunteerEmailController::class, 'sendAssignments'])->name('assignments.send');
+        Route::get('/rewards', [RaceVolunteerEmailController::class, 'rewards'])->name('rewards');
+        Route::post('/rewards', [RaceVolunteerEmailController::class, 'sendRewards'])->name('rewards.send');
         Route::patch('/{raceVolunteer}', [RaceVolunteerController::class, 'update'])->name('update');
+        Route::patch('/{raceVolunteer}/hours', RaceVolunteerHoursController::class)->name('hours');
     });
     Route::resource('races.race-categories', RaceCategoryController::class)
         ->only(['index', 'create', 'store'])
@@ -233,6 +265,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::resource('volunteer-roles', VolunteerRoleController::class)->only(['store', 'update', 'destroy']);
     Route::get('/volunteers', [AdminVolunteerController::class, 'index'])->name('volunteers.index');
     Route::get('/volunteers/export', [AdminVolunteerController::class, 'export'])->name('volunteers.export');
+    Route::get('/volunteer-rewards', [VolunteerRewardController::class, 'index'])->name('volunteer-rewards.index');
+    Route::put('/volunteer-rewards/{race}', [VolunteerRewardController::class, 'update'])->name('volunteer-rewards.update');
 
     Route::prefix('volunteer-applications')->name('volunteer-applications.')->group(function () {
         Route::get('/', [AdminVolunteerApplicationController::class, 'index'])->name('index');

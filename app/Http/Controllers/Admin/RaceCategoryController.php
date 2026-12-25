@@ -80,6 +80,7 @@ class RaceCategoryController extends Controller
             'max_slots'             => 'required|integer|min:1',
             'bib_start_number'      => 'required|integer|min:1',
             'is_active'             => 'boolean',
+            'free_kit'              => 'boolean',
         ], [
             'early_birds.*.price.required'   => 'Enter a fee for each early bird.',
             'early_birds.*.price.lt'         => 'Each early bird fee must be lower than the regular fee.',

@@ -97,4 +97,17 @@
             </div>
         </label>
     </div>
+
+    {{-- Free race kits --}}
+    <div class="sm:col-span-2">
+        <label class="flex items-center gap-3 cursor-pointer">
+            <input type="hidden" name="free_kit" value="0">
+            <input type="checkbox" name="free_kit" value="1" @checked(old('free_kit', $category->free_kit ?? false))
+                class="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+            <div>
+                <span class="text-sm font-medium text-gray-700">A free race kit covers this category</span>
+                <p class="text-xs text-gray-500">Volunteers who earned a free race kit can enter without paying.</p>
+            </div>
+        </label>
+    </div>
 </div>

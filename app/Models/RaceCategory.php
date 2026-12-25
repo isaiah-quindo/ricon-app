@@ -27,11 +27,14 @@ class RaceCategory extends Model
         'max_slots',
         'bib_start_number',
         'is_active',
+        'free_kit',
         'gun_start_at',
     ];
 
     protected $casts = [
         'is_active'    => 'boolean',
+        // A volunteer's free race kit pays the whole fee here.
+        'free_kit'     => 'boolean',
         'price'        => 'decimal:2',
         'gun_start_at' => 'immutable_datetime',
         // [{price, ends_at}], ends_at in UTC. Read through earlyBirds().

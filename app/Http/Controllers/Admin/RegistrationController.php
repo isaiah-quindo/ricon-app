@@ -10,7 +10,9 @@ use App\Models\RaceCategory;
 use App\Models\Registration;
 use App\Models\RegistrationGroup;
 use App\Models\PaymentProof;
+use App\Models\User;
 use App\Services\GroupSummaryNotifier;
+use App\Services\VolunteerCredits;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 
 class RegistrationController extends Controller
 {
-    private const SHIRT_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL'];
+    private const SHIRT_SIZES = Registration::SHIRT_SIZES;
 
     // Registrations for one race (inside its page), or any race when none is in the address
     public function index(Request $request, ?Race $race = null)
@@ -92,7 +94,7 @@ class RegistrationController extends Controller
     {
         $race = $this->selectedRace($request);
 
-        $registrations = Registration::with(['raceCategory.race', 'discountCode', 'group'])
+        $registrations = Registration::with(['raceCategory.race', 'discountCode', 'group', 'creditUses'])
             ->tap(fn($q) => $this->applyFilters($q, $request, $race))
             ->latest()
             ->get();
@@ -106,7 +108,7 @@ class RegistrationController extends Controller
                 'id', 'group_reference', 'group_size', 'race', 'race_category', 'first_name', 'last_name', 'sex',
                 'email', 'mobile_number', 'birthdate', 'address', 'nationality', 'affiliation', 'shirt_size',
                 'emergency_contact_name', 'emergency_contact_number',
-                'bib_number', 'price_paid', 'discount_code', 'discount_amount', 'status', 'admin_notes',
+                'bib_number', 'price_paid', 'discount_code', 'discount_amount', 'credit_used', 'free_kit', 'status', 'admin_notes',
                 'waiver_agreed', 'terms_agreed', 'created_at', 'updated_at',
             ]);
 
@@ -133,6 +135,8 @@ class RegistrationController extends Controller
                     $reg->price_paid,
                     $reg->discountCode?->code ?? '',
                     $reg->discount_amount,
+                    $reg->credit_amount,
+                    $reg->usedFreeKit() ? 'yes' : 'no',
                     $reg->status,
                     $reg->admin_notes,
                     $reg->waiver_agreed ? 'yes' : 'no',
@@ -153,6 +157,7 @@ class RegistrationController extends Controller
             'raceCategory.race',
             'paymentProof',
             'discountCode',
+            'creditUses.raceVolunteer.race',
             'group.discountCode',
             'group.registrations.raceCategory',
         ]);
@@ -213,7 +218,9 @@ class RegistrationController extends Controller
             );
         }
 
-        $this->approveOne($registration);
+        if (! $this->approveOne($registration)) {
+            return back()->with('error', 'The volunteer credit this entry used has expired or paid for another entry, so it was not approved. Ask them to register again.');
+        }
 
         // Approving the last outstanding member finishes the group, so the organizer
         // recap fires from here too, not only from the bulk action.
@@ -228,10 +235,29 @@ class RegistrationController extends Controller
         );
     }
 
-    private function approveOne(Registration $registration): void
+    /** False when a rejected entry's volunteer credit is gone, so it can't be approved as it was. */
+    private function approveOne(Registration $registration): bool
     {
-        $registration->status = 'approved';
-        $registration->assignBibNumber();
+        $approved = DB::transaction(function () use ($registration) {
+            // Rejecting gave the credit back, so approving has to take it again. Category first, then the
+            // user: the same order as a new entry, so the two can't block each other.
+            RaceCategory::whereKey($registration->race_category_id)->lockForUpdate()->first();
+            $owners = $registration->creditUses()->with('raceVolunteer.application')->get()->pluck('raceVolunteer.application.user_id')->filter();
+            User::whereKey($owners)->orderBy('id')->lockForUpdate()->get();
+
+            if ($registration->fresh()->status === 'rejected' && ! VolunteerCredits::canHoldAgain($registration)) {
+                return false;
+            }
+
+            $registration->status = 'approved';
+            $registration->assignBibNumber();
+
+            return true;
+        });
+
+        if (! $approved) {
+            return false;
+        }
 
         // Update payment proof status
         $registration->paymentProof?->update([
@@ -240,6 +266,8 @@ class RegistrationController extends Controller
         ]);
 
         Mail::to($registration->email)->send(new RegistrationApproved($registration));
+
+        return true;
     }
 
     // Reject registration

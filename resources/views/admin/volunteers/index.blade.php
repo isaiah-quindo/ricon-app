@@ -51,7 +51,7 @@ $head = 'px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase track
         <table class="min-w-full divide-y divide-gray-100">
             <thead class="bg-gray-50">
                 <tr>
-                    @foreach(['ID', 'Name', 'City / Province', 'Shirt', 'Interested in', 'Date approved', 'Actions'] as $column)
+                    @foreach(['ID', 'Name', 'City / Province', 'Shirt', 'Interested in', 'Credit left', 'Date approved', 'Actions'] as $column)
                     <th class="{{ $head }}">{{ $column }}</th>
                     @endforeach
                 </tr>
@@ -72,6 +72,7 @@ $head = 'px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase track
                     <td class="px-4 py-4">{{ $volunteer->city_province }}</td>
                     <td class="px-4 py-4">{{ $volunteer->shirt_size }}</td>
                     <td class="px-4 py-4 min-w-48">{{ implode(', ', $volunteer->roleNames()) }}</td>
+                    <td class="px-4 py-4">{{ $credits[$volunteer->id] ?? 'None' }}</td>
                     <td class="px-4 py-4 whitespace-nowrap">{{ $volunteer->reviewed_at?->timezone('Asia/Manila')->format('M j, Y') }}</td>
                     <td class="px-4 py-4 text-right">
                         <a href="{{ route('admin.volunteer-applications.show', [$volunteer, 'from' => 'volunteers']) }}"
@@ -80,7 +81,7 @@ $head = 'px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase track
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="7" class="px-5 py-12 text-center text-gray-500">
+                    <td colspan="8" class="px-5 py-12 text-center text-gray-500">
                         @if($total)
                         No volunteers match these filters.
                         @else

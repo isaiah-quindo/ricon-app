@@ -41,14 +41,14 @@ class VolunteerPhotoController extends Controller
 
         $this->replace($user, $path);
 
-        return redirect()->route('volunteer.details.edit')->with('success', 'Your photo is saved.');
+        return redirect()->route('account.edit')->with('success', 'Your photo is saved.');
     }
 
     public function destroy(Request $request): RedirectResponse
     {
         $this->replace($this->volunteer($request), null);
 
-        return redirect()->route('volunteer.details.edit')->with('success', 'Your photo is removed.');
+        return redirect()->route('account.edit')->with('success', 'Your photo is removed.');
     }
 
     private function replace(User $user, ?string $path): void

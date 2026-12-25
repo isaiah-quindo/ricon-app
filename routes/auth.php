@@ -9,15 +9,19 @@ use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\VerifyEmailController;
+use App\Http\Middleware\LowercaseEmail;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('guest')->group(function () {
-    Route::get('user-register', [RegisteredUserController::class, 'create'])
+// The old address, kept so saved links still work.
+Route::redirect('user-register', '/signup');
+
+Route::middleware(['guest', LowercaseEmail::class])->group(function () {
+    Route::get('signup', [RegisteredUserController::class, 'create'])
         ->name('register');
 
-    Route::post('user-register', [RegisteredUserController::class, 'store']);
+    Route::post('signup', [RegisteredUserController::class, 'store']);
 
-    Route::get('user-register/success', [RegisteredUserController::class, 'success'])
+    Route::get('signup/success', [RegisteredUserController::class, 'success'])
         ->name('register.success');
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])

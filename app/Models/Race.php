@@ -18,6 +18,9 @@ class Race extends Model
     // Admins type and read every race date and time in Philippine time. They are stored in UTC.
     public const TIMEZONE = 'Asia/Manila';
 
+    // Runners can edit their own details until this many days before the start, unless an admin sets a date.
+    public const RUNNER_EDIT_DAYS = 14;
+
     protected $fillable = [
         'name',
         'slug',
@@ -38,9 +41,13 @@ class Race extends Model
         'volunteers_open',
         'volunteers_from',
         'volunteers_until',
+        'runner_edits_until',
+        'credit_hours',
+        'credit_amount',
+        'kit_hours',
     ];
 
-    protected $attributes = ['status' => 'draft'];
+    protected $attributes = ['status' => 'draft', 'credit_hours' => 6, 'credit_amount' => 1500, 'kit_hours' => 9];
 
     protected $casts = [
         'status'                 => RaceStatus::class,
@@ -51,6 +58,10 @@ class Race extends Model
         'volunteers_open'        => 'boolean',
         'volunteers_from'        => 'immutable_date',
         'volunteers_until'       => 'immutable_date',
+        'runner_edits_until'     => 'immutable_date',
+        'credit_hours'           => 'float',
+        'credit_amount'          => 'float',
+        'kit_hours'              => 'float',
     ];
 
     public function raceCategories()
@@ -185,6 +196,48 @@ class Race extends Model
             $days === 1 => 'Tomorrow',
             default     => ($this->ends_on ?? $this->starts_on)->toDateString() >= $today->toDateString() ? 'Happening now' : '',
         };
+    }
+
+    public function lastDay(): CarbonImmutable
+    {
+        return $this->ends_on ?? $this->starts_on;
+    }
+
+    /** Volunteer hours can be recorded from the first day volunteers are needed, or the race's first day if that isn't set. Never later than its last day. */
+    public function hoursFrom(): CarbonImmutable
+    {
+        return ($this->volunteers_from ?? $this->starts_on)->min($this->lastDay());
+    }
+
+    public function canRecordHours(): bool
+    {
+        return $this->hoursFrom()->toDateString() <= now(self::TIMEZONE)->toDateString();
+    }
+
+    /** @return array{reward: ?string, reward_amount: ?float} What these volunteer hours earn. Only the highest reward counts. */
+    public function rewardFor(?float $hours): array
+    {
+        return match (true) {
+            $hours >= $this->kit_hours                                => ['reward' => 'kit', 'reward_amount' => null],
+            $hours >= $this->credit_hours && $this->credit_amount > 0 => ['reward' => 'credit', 'reward_amount' => $this->credit_amount],
+            default                                                   => ['reward' => null, 'reward_amount' => null],
+        };
+    }
+
+    public function isOver(): bool
+    {
+        return $this->lastDay()->toDateString() < now(self::TIMEZONE)->toDateString();
+    }
+
+    /** The last day runners can edit their own details. */
+    public function runnerEditsUntil(): CarbonImmutable
+    {
+        return $this->runner_edits_until ?? $this->starts_on->subDays(self::RUNNER_EDIT_DAYS);
+    }
+
+    public function runnerDetailsEditable(): bool
+    {
+        return $this->runnerEditsUntil()->toDateString() >= now(self::TIMEZONE)->toDateString();
     }
 
     /** Reads a datetime-local value typed in Philippine time. */

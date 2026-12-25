@@ -36,7 +36,7 @@
                     <tr>
                         <td style="padding:24px 0 0; font-size:14px; line-height:1.6; color:#6b7280;">
                             @yield('footnote')
-                            <p style="margin:0;">Questions? Email us at <a href="mailto:partnership@ricon.ph" style="color:#c2410c;">partnership@ricon.ph</a></p>
+                            <p style="margin:0;">Questions? Email us at <a href="mailto:@yield('contact', 'partnership@ricon.ph')" style="color:#c2410c;">@yield('contact', 'partnership@ricon.ph')</a></p>
                             <p style="margin:4px 0 0;">&copy; {{ date('Y') }} RiCON</p>
                         </td>
                     </tr>

@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Registration;
+use App\Services\RunnerAccountLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -30,6 +31,7 @@ class RegistrationApproved extends Mailable
                 'registration' => $this->registration,
                 'category'     => $this->registration->raceCategory,
                 'race'         => $this->registration->raceCategory->race,
+                'account'      => RunnerAccountLink::button($this->registration->email),
             ]
         );
     }

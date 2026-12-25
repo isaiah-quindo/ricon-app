@@ -9,7 +9,7 @@
 <p style="margin:0 0 20px; font-size:17px; line-height:1.6; color:#4b5563;">We'll email you when we need volunteers for a race. You can then choose the roles and hours that suit you.</p>
 
 @if($application->user_id)
-@include('emails.volunteer._button', ['url' => route('volunteer.dashboard'), 'label' => 'Go to My Volunteer Page'])
+@include('emails.volunteer._button', ['url' => route('dashboard'), 'label' => 'Go to My Dashboard'])
 @endif
 
 <p style="margin:0; font-size:16px; line-height:1.6; color:#4b5563;">Thank you for being part of the village.</p>

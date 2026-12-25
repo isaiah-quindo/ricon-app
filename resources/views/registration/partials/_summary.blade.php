@@ -50,6 +50,10 @@
                         </dt>
                         <dd class="font-medium text-green-600 flex-shrink-0">−<span x-text="formatPHP(codeDiscount)"></span></dd>
                     </div>
+                    <div x-show="creditUsed > 0" x-cloak class="flex justify-between">
+                        <dt class="text-gray-600" x-text="reward === 'kit' ? 'Free race kit' : 'Volunteer credit'"></dt>
+                        <dd class="font-medium text-green-600">−<span x-text="formatPHP(creditUsed)"></span></dd>
+                    </div>
                     <div class="border-t border-gray-100 pt-2 flex justify-between items-baseline">
                         <dt class="font-semibold text-gray-900">Total Due</dt>
                         <dd class="font-bold text-lg text-orange-600" x-text="formatPHP(totalDue)"></dd>

@@ -21,7 +21,7 @@ class VolunteerOfferController extends Controller
         $offer  = $person->raceVolunteers()->where('race_id', $race->id)->first();
 
         if ($offer ? ! $offer->canEdit() : ! $race->isVolunteeringOpen()) {
-            return redirect()->route('volunteer.dashboard')->with('error', $offer && $offer->status !== Status::Withdrawn
+            return redirect()->route('dashboard')->with('error', $offer && $offer->status !== Status::Withdrawn
                 ? "You can't change your application for {$race->name} here any more. If something changed, email us."
                 : "We're not looking for volunteers for {$race->name} right now.");
         }
@@ -72,17 +72,18 @@ class VolunteerOfferController extends Controller
             $offer->preferredRoles()->sync($data['roles']);
         });
 
-        return redirect()->route('volunteer.dashboard')->with('success', "Thank you. We have your application for {$race->name}. We'll email you once we've planned the roles.");
+        return redirect()->route('dashboard')->with('success', "Thank you. We have your application for {$race->name}. We'll email you once we've planned the roles.");
     }
 
     public function withdraw(Request $request, Race $race): RedirectResponse
     {
         DB::transaction(function () use ($request, $race) {
-            $this->person($request->user())->raceVolunteers()->where('race_id', $race->id)->active()->lockForUpdate()->firstOrFail()
-                ->update(['status' => Status::Withdrawn]);
+            $offer = $this->person($request->user())->raceVolunteers()->where('race_id', $race->id)->active()->lockForUpdate()->firstOrFail();
+            abort_if($offer->hours !== null, 409, 'Your hours for this race are already recorded.');
+            $offer->update(['status' => Status::Withdrawn]);
         });
 
-        return redirect()->route('volunteer.dashboard')->with('success', "You're no longer volunteering for {$race->name}. Thank you for telling us.");
+        return redirect()->route('dashboard')->with('success', "You're no longer volunteering for {$race->name}. Thank you for telling us.");
     }
 
     private function person(User $user): VolunteerApplication

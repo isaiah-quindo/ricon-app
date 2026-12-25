@@ -287,7 +287,7 @@ class GroupTransactionTest extends TestCase
         // Nobody approved, no bibs issued, nobody emailed.
         $this->assertSame(0, Registration::where('status', 'approved')->count());
         $this->assertSame(0, Registration::whereNotNull('bib_number')->count());
-        Mail::assertNothingSent();
+        Mail::assertNotSent(\App\Mail\RegistrationApproved::class);
     }
 
     public function test_a_rejected_group_payment_still_blocks_approval(): void
@@ -324,7 +324,7 @@ class GroupTransactionTest extends TestCase
 
         $this->assertSame('payment_submitted', $member->fresh()->status);
         $this->assertNull($member->fresh()->bib_number);
-        Mail::assertNothingSent();
+        Mail::assertNotSent(\App\Mail\RegistrationApproved::class);
     }
 
     public function test_an_individual_registration_is_never_blocked_by_group_payment(): void

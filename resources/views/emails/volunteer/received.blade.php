@@ -30,7 +30,7 @@
     @endforeach
 </table>
 
-@include('emails.volunteer._button', ['url' => route('volunteer.dashboard'), 'label' => 'View My Application'])
+@include('emails.volunteer._button', ['url' => route('dashboard'), 'label' => 'View My Application'])
 
 <p style="margin:0; font-size:16px; line-height:1.6; color:#4b5563;">Thanks for being part of the village.</p>
 @endsection

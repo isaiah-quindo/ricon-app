@@ -34,4 +34,6 @@
 
         <x-primary-button class="w-full mt-6">{{ __('Log in') }}</x-primary-button>
     </form>
+
+    <p class="mt-6 text-center text-gray-600">New here? <a href="{{ route('register') }}" class="text-orange-700 font-semibold hover:underline">Create an account</a></p>
 </x-guest-layout>

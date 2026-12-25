@@ -27,8 +27,11 @@
             @else
             <p class="text-gray-600 text-lg mb-6">This also creates your volunteer account, so you can check on your application. Already have one? <a href="{{ route('login') }}" class="text-orange-700 hover:underline">Log in</a>.</p>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-5">
-                @include('volunteer.partials.text', ['name' => 'full_name', 'label' => 'Full Name', 'required' => true, 'autocomplete' => 'name', 'error' => 'Enter your full name.'])
-                @include('volunteer.partials.text', ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'required' => true, 'autocomplete' => 'email', 'error' => 'Enter a valid email address.'])
+                @include('volunteer.partials.text', ['name' => 'first_name', 'label' => 'First Name', 'required' => true, 'max' => 100, 'autocomplete' => 'given-name', 'error' => 'Enter your first name.'])
+                @include('volunteer.partials.text', ['name' => 'last_name', 'label' => 'Last Name', 'required' => true, 'max' => 100, 'autocomplete' => 'family-name', 'error' => 'Enter your last name.'])
+                <div class="sm:col-span-2">
+                    @include('volunteer.partials.text', ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'required' => true, 'autocomplete' => 'email', 'error' => 'Enter a valid email address.'])
+                </div>
                 @include('volunteer.partials.text', ['name' => 'password', 'label' => 'Password', 'type' => 'password', 'required' => true, 'min' => 8, 'autocomplete' => 'new-password', 'error' => 'Use at least 8 characters.'])
                 @include('volunteer.partials.text', ['name' => 'password_confirmation', 'label' => 'Confirm Password', 'type' => 'password', 'required' => true, 'autocomplete' => 'new-password', 'error' => 'The passwords do not match.'])
             </div>
@@ -112,7 +115,7 @@
         <h3 class="text-gray-900 font-bold text-xl mb-2">Application Received</h3>
         <p class="text-gray-600 max-w-md mx-auto mb-6 text-lg leading-relaxed">Thanks for stepping up. Our volunteer team reads every application.
             <span id="volVerifyNote" class="hidden">Check your inbox, including spam, and click the link to verify your email. Then you can follow your application.</span></p>
-        <a href="{{ route('volunteer.dashboard') }}" class="inline-flex py-3 px-6 text-lg font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors">View My Application</a>
+        <a href="{{ route('dashboard') }}" class="inline-flex py-3 px-6 text-lg font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors">View My Application</a>
     </div>
 </div>
 

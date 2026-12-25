@@ -27,5 +27,23 @@
                 {{ $slot }}
             </div>
         </main>
+
+        {{-- Shows that a form is being sent, and stops a second click from sending it twice. --}}
+        <script>
+            document.addEventListener('submit', (event) => {
+                const button = event.target.querySelector('button[type="submit"]');
+                if (! button || event.defaultPrevented) return;
+                button.style.minWidth = button.offsetWidth + 'px';
+                button.dataset.label = button.innerHTML;
+                button.textContent = 'Please wait...';
+                button.disabled = true;
+            });
+            // The Back button can bring this page back exactly as it was left.
+            window.addEventListener('pageshow', () => document.querySelectorAll('button[data-label]').forEach((button) => {
+                button.innerHTML = button.dataset.label;
+                button.disabled = false;
+                delete button.dataset.label;
+            }));
+        </script>
     </body>
 </html>

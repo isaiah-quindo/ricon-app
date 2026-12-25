@@ -6,10 +6,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class Registration extends Model
 {
     use HasFactory, HasUuids;
+
+    public const SHIRT_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL'];
 
     protected $fillable = [
         'race_category_id',
@@ -33,6 +36,7 @@ class Registration extends Model
         'price_paid',
         'discount_code_id',
         'discount_amount',
+        'credit_amount',
         'registration_group_id',
         'dnf_checkpoint',
         'dnf_reason',
@@ -45,12 +49,32 @@ class Registration extends Model
         'terms_agreed'    => 'boolean',
         'price_paid'      => 'decimal:2',
         'discount_amount' => 'decimal:2',
+        'credit_amount'   => 'decimal:2',
         'dnf_at'          => 'immutable_datetime',
     ];
 
     public function raceCategory()
     {
         return $this->belongsTo(RaceCategory::class);
+    }
+
+    public function scopeForEmail($query, string $email)
+    {
+        return $query->whereRaw('lower(email) = ?', [strtolower($email)]);
+    }
+
+    /** Runners can fix their own contact details and shirt size until the race's cutoff. */
+    public function isEditableByRunner(): bool
+    {
+        return $this->status !== 'rejected' && $this->raceCategory->race->runnerDetailsEditable();
+    }
+
+    /** Adds a block to the admin notes that adminNoteEntries() shows as rows. Doesn't save. */
+    public function addNote(string $title, array $lines): void
+    {
+        $block = implode("\n", ["{$title} · " . now()->format('M j, Y g:i A'), ...$lines]);
+
+        $this->admin_notes = trim("{$this->admin_notes}\n\n{$block}");
     }
 
     /** Null means every race. */
@@ -83,6 +107,17 @@ class Registration extends Model
     public function discountCode()
     {
         return $this->belongsTo(DiscountCode::class);
+    }
+
+    /** The volunteer rewards that paid for this entry, or part of it. `credit_amount` is their total. */
+    public function creditUses()
+    {
+        return $this->hasMany(VolunteerCreditUse::class);
+    }
+
+    public function usedFreeKit(): bool
+    {
+        return $this->credit_amount !== null && $this->creditUses->contains('reward', 'kit');
     }
 
     /** Race-day checkpoint times (live tracking). */
@@ -163,7 +198,7 @@ class Registration extends Model
         foreach (preg_split('/\R\s*\R/', trim($this->admin_notes)) as $block) {
             $lines = preg_split('/\R/', trim($block));
 
-            if (str_starts_with($lines[0], 'Category change · ')) {
+            if (Str::startsWith($lines[0], ['Category change · ', 'Runner update · '])) {
                 $meta = explode(' · ', $lines[0]);
                 $rows = [];
                 foreach (array_slice($lines, 1) as $line) {
@@ -225,7 +260,7 @@ class Registration extends Model
     {
         return $this->price_paid === null
             ? (float) $this->raceCategory?->price
-            : (float) $this->price_paid + (float) $this->discount_amount;
+            : (float) $this->price_paid + (float) $this->discount_amount + (float) $this->credit_amount;
     }
 
     public function getFormattedBibAttribute(): ?string

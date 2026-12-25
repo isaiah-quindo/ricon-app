@@ -51,7 +51,7 @@ class VolunteerApplicationController extends Controller
         [$user, $application] = DB::transaction(function () use ($request, $data) {
             $user = $request->user() ? $this->returningUser($request->user()) : $this->newVolunteer($data);
 
-            $application = new VolunteerApplication(Arr::except($data, ['full_name', 'email', 'password', 'preferred_roles']));
+            $application = new VolunteerApplication(Arr::except($data, ['first_name', 'last_name', 'email', 'password', 'preferred_roles']));
             $application->fill(['full_name' => $user->name, 'email' => $user->email]);
             $application->user()->associate($user);
             $application->save();
@@ -76,7 +76,7 @@ class VolunteerApplicationController extends Controller
 
     private function newVolunteer(array $data): User
     {
-        $user = new User(['name' => $data['full_name'], 'email' => $data['email'], 'password' => $data['password']]);
+        $user = new User(Arr::only($data, ['first_name', 'last_name', 'email', 'password']));
         $user->role = 'volunteer';
         $user->save();
 

@@ -59,7 +59,8 @@
                     <img src="{{ $isLight ? '/ricon-logo-dark.svg' : '/ricon-logo.svg' }}" alt="Ricon">
                 </a>
 
-                <div class="hidden md:flex items-center gap-8">
+                <div class="flex items-center gap-2 lg:gap-8">
+                <div class="hidden lg:flex items-center gap-8">
                     <a href="/about" class="text-gray-300 hover:text-white text-sm font-medium transition-colors">About Us</a>
                     <a href="{{ route('partners') }}" class="text-gray-300 hover:text-white text-sm font-medium transition-colors">Partners</a>
 
@@ -110,10 +111,14 @@
 
                     <a href="/#race-categories" class="text-gray-300 hover:text-white text-sm font-medium transition-colors">Race Categories</a>
                     <a href="{{ route('shop.index') }}" class="text-gray-300 hover:text-white text-sm font-medium transition-colors">Shop</a>
+                    @guest<a href="{{ route('login') }}" class="text-gray-300 hover:text-white text-sm font-medium transition-colors whitespace-nowrap">Log In</a>@endguest
                 </div>
 
+                {{-- Shown at every size, beside the menu button on phones. --}}
+                @auth @include('layouts._account_menu', ['onSite' => true]) @endauth
+
                 {{-- Mobile hamburger --}}
-                <button @click="open = !open" class="md:hidden flex items-center justify-center w-10 h-10 text-gray-300 hover:text-white transition-colors" aria-label="Toggle menu">
+                <button @click="open = !open" class="lg:hidden flex items-center justify-center w-10 h-10 text-gray-300 hover:text-white transition-colors" aria-label="Toggle menu">
                     <svg x-show="!open" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
                     </svg>
@@ -121,6 +126,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
                 </button>
+                </div>
             </div>
         </div>
 
@@ -132,7 +138,7 @@
             x-transition:leave="transition ease-in duration-150"
             x-transition:leave-start="opacity-100 translate-y-0"
             x-transition:leave-end="opacity-0 -translate-y-2"
-            class="md:hidden border-t border-white/10">
+            class="lg:hidden border-t border-white/10">
             <div class="mx-auto px-8 py-4 flex flex-col gap-4" style="max-width:1280px;">
                 <a href="/about" @click="open = false" class="text-gray-300 hover:text-white text-sm font-medium transition-colors py-2">About Us</a>
                 <a href="{{ route('partners') }}" @click="open = false" class="text-gray-300 hover:text-white text-sm font-medium transition-colors py-2">Partners</a>
@@ -166,6 +172,7 @@
 
                 <a href="/#race-categories" @click="open = false" class="text-gray-300 hover:text-white text-sm font-medium transition-colors py-2">Race Categories</a>
                 <a href="{{ route('shop.index') }}" @click="open = false" class="text-gray-300 hover:text-white text-sm font-medium transition-colors py-2">Shop</a>
+                @guest<a href="{{ route('login') }}" class="text-gray-300 hover:text-white text-sm font-medium transition-colors py-2">Log In</a>@endguest
             </div>
         </div>
     </nav>

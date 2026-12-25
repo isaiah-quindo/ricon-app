@@ -23,7 +23,7 @@
 @endif
 
 @if($volunteer->application->user_id)
-@include('emails.volunteer._button', ['url' => route('volunteer.dashboard'), 'label' => 'Go to My Volunteer Page'])
+@include('emails.volunteer._button', ['url' => route('dashboard'), 'label' => 'Go to My Dashboard'])
 @endif
 
 <p style="margin:0; font-size:16px; line-height:1.6; color:#4b5563;">Thank you for being part of the village.</p>

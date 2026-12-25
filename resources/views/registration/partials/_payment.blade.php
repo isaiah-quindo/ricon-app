@@ -1,6 +1,10 @@
 {{-- Payment instructions, bank/QR panel, method and proof upload. One proof covers
      the whole submission, however many participants it holds. --}}
-<div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+<div x-show="nothingToPay" x-cloak class="bg-green-50 border border-green-200 rounded-xl p-5" role="status">
+    <p class="text-sm font-semibold text-green-900">Nothing to pay</p>
+    <p class="text-sm text-green-800 mt-0.5">Your volunteer reward covers the whole fee, so you don't need to upload a receipt.</p>
+</div>
+<div x-show="!nothingToPay" class="bg-white rounded-xl border border-gray-200 overflow-hidden">
     <div class="px-6 py-4 border-b border-gray-100 bg-gray-50">
         <h2 class="text-sm font-semibold text-gray-800">Payment</h2>
     </div>

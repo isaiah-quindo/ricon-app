@@ -9,6 +9,7 @@ use App\Models\VolunteerRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -64,7 +65,7 @@ class RaceVolunteerSetupController extends Controller
                 throw ValidationException::withMessages(['volunteers_from' => 'People are assigned on ' . CarbonImmutable::parse($lost)->format('M j') . ", so that day can't be removed. Move them first."]);
             }
 
-            $race->update(['volunteers_from' => $data['volunteers_from'], 'volunteers_until' => $data['volunteers_until']]);
+            $race->update(Arr::except($data, 'needed'));
             $race->volunteerRoles()->sync($needed->map(fn ($count) => ['needed' => $count])->all());
         });
 

@@ -69,6 +69,21 @@
             </a>
         </div>
 
+        @if($runners->isNotEmpty())
+        <fieldset class="bg-white rounded-xl border border-gray-200 p-5">
+            <legend class="sr-only">Who are you registering?</legend>
+            <p class="text-sm font-semibold text-gray-900" aria-hidden="true">Who are you registering?</p>
+            <p class="text-sm text-gray-600 mt-0.5 mb-4">We fill in the details we have. Check that they're still right.</p>
+            <div class="flex flex-wrap gap-2">
+                @foreach([...$runners->map(fn ($r) => "{$r['first_name']} {$r['last_name']}"), -1 => 'Someone else'] as $i => $name)
+                <button type="button" @click="pickRunner({{ $i }})" :aria-pressed="pickedRunner === {{ $i }}"
+                    class="max-w-full px-4 py-2.5 text-sm font-semibold rounded-lg border break-words text-left transition-colors"
+                    :class="pickedRunner === {{ $i }} ? 'border-orange-600 bg-orange-50 text-orange-800' : 'border-gray-300 text-gray-700 hover:border-gray-500'">{{ $name }}</button>
+                @endforeach
+            </div>
+        </fieldset>
+        @endif
+
         {{-- The single participant. Not collapsible: there is nothing to collapse past. --}}
         <div class="flex flex-col gap-4">
             <template x-for="(p, i) in participants" :key="p._id">
@@ -76,6 +91,7 @@
             </template>
         </div>
 
+        @includeWhen($rewards, 'registration.partials._rewards')
         @include('registration.partials._payment')
         @include('registration.partials._agreements')
 
@@ -86,7 +102,9 @@
                 Review My Registration
             </button>
             <p class="text-xs text-gray-400 text-center max-w-sm">
-                Your registration will be reviewed and approved once payment is verified. You will be notified by email.
+                <span x-show="!nothingToPay">Your registration will be reviewed and approved once payment is verified.</span>
+                <span x-show="nothingToPay" x-cloak>We'll check your registration and approve it.</span>
+                You will be notified by email.
             </p>
         </div>
 

@@ -20,6 +20,7 @@ $sections = [
     'Volunteers' => [
         ['All Volunteers', route('admin.volunteers.index'), 'user-group', request()->routeIs('admin.volunteers.*')],
         ['Applications', route('admin.volunteer-applications.index'), 'hand-raised', request()->routeIs('admin.volunteer-applications.*')],
+        ['Rewards', route('admin.volunteer-rewards.index'), 'gift', request()->routeIs('admin.volunteer-rewards.*')],
         // Hidden: the paid membership was replaced by free volunteering. The old records are still at /admin/volunteer-memberships.
         // ['Volunteer Memberships', route('admin.volunteer-memberships.index'), 'identification', request()->routeIs('admin.volunteer-memberships.*')],
     ],

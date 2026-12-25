@@ -74,7 +74,8 @@
             <h2 class="text-sm font-semibold text-gray-800">Payment</h2>
         </div>
         <div class="p-6 space-y-4">
-            <dl class="grid grid-cols-2 gap-4 text-sm">
+            <p x-show="nothingToPay" x-cloak class="text-sm text-gray-800">No receipt needed.</p>
+            <dl x-show="!nothingToPay" class="grid grid-cols-2 gap-4 text-sm">
                 <div>
                     <dt class="text-xs text-gray-400 mb-0.5">Payment Method</dt>
                     <dd class="font-medium text-gray-800" x-text="payment_method || '—'"></dd>
@@ -100,6 +101,10 @@
                             Discount code (<span class="font-mono" x-text="appliedDiscount?.code"></span>)
                         </dt>
                         <dd class="font-medium text-green-600 flex-shrink-0">−<span x-text="formatPHP(codeDiscount)"></span></dd>
+                    </div>
+                    <div x-show="creditUsed > 0" x-cloak class="flex justify-between">
+                        <dt class="text-gray-500" x-text="reward === 'kit' ? 'Free race kit' : 'Volunteer credit'"></dt>
+                        <dd class="font-medium text-green-600">−<span x-text="formatPHP(creditUsed)"></span></dd>
                     </div>
                     <div class="flex justify-between items-baseline pt-1.5 border-t border-gray-100">
                         <dt class="font-semibold text-gray-900">Total to Pay</dt>

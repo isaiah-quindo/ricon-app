@@ -16,15 +16,18 @@
 @endphp
 
 <script type="application/json" id="race-categories-data">
-    {!! json_encode($categories->map(fn($c) => ['id' => $c->id, 'name' => $c->name, 'distance_km' => $c->distance_km, 'price' => $c->priceAt($pricedAt)])->values()) !!}
+    {!! json_encode($categories->map(fn($c) => ['id' => $c->id, 'name' => $c->name, 'distance_km' => $c->distance_km, 'price' => $c->priceAt($pricedAt), 'free_kit' => $c->free_kit])->values()) !!}
 </script>
 
 <script type="application/json" id="registration-bootstrap">
     {!! json_encode([
         'oldParticipants'     => array_values((array) old('participants', [])),
-        'oldOrganizer'        => (array) old('organizer', []),
+        'oldOrganizer'        => (array) old('organizer', $organizer ?? []),
+        'runners'             => $runners ?? [],
         'errors'              => $errors->messages(),
         'oldPaymentMethod'    => old('payment_method', ''),
+        'rewards'             => $rewards ?? null,
+        'reward'              => old('use_reward', ''),
         'oldDiscountCode'     => old('discount_code', ''),
         'nationalities'       => $nationalities,
         'minParticipants'     => $minParticipants,
@@ -32,7 +35,7 @@
         'initialParticipants' => $initialParticipants,
         'allowDiscountCode'   => $allowDiscountCode,
         'collectOrganizer'    => $collectOrganizer ?? false,
-    ]) !!}
+    ], JSON_HEX_TAG) !!}
 </script>
 
 <script>
@@ -72,7 +75,7 @@
         // so nothing that needs fixing is hidden.
         const seeded = boot.oldParticipants.length
             ? boot.oldParticipants.map(p => blank(p))
-            : Array.from({ length: boot.initialParticipants }, (_, i) => blank({ _open: i === 0 }));
+            : Array.from({ length: boot.initialParticipants }, (_, i) => blank({ _open: i === 0, ...(i === 0 ? boot.runners[0] : {}) }));
 
         return {
             reviewing: false,
@@ -86,7 +89,22 @@
             maxBirthdate: new Date().toISOString().slice(0, 10),
 
             participants: seeded,
+
+            // People this account registered before (individual form only). -1 is someone else.
+            runners: boot.runners,
+            pickedRunner: boot.oldParticipants.length ? null : 0,
+            pickRunner(i) {
+                this.pickedRunner = i;
+                this.participants = [blank({ ...(this.runners[i] || {}), race_category_id: this.participants[0].race_category_id })];
+                this.clientErrors = {};
+                this.serverErrors = {};
+                this.showClientErrorBanner = false;
+            },
             payment_method: boot.oldPaymentMethod,
+
+            // What this account earned by volunteering (individual form only), and which of it to use.
+            rewards: boot.rewards,
+            reward: { credit: boot.rewards?.balance > 0, kit: boot.rewards?.kits > 0 }[boot.reward] ? boot.reward : '',
             waiver_agreed: false,
             terms_agreed: false,
             fileName: '',
@@ -201,8 +219,30 @@
                 return 0;
             },
 
+            // Why the chosen reward can't be used on this entry. The server checks the same things.
+            get rewardProblem() {
+                if (!this.reward) return '';
+                const p = this.participants[0];
+                if (p.email && p.email.trim().toLowerCase() !== this.rewards.email.toLowerCase()) {
+                    return "Volunteer rewards are only for your own entry, so use your account's email: " + this.rewards.email + '.';
+                }
+                if (this.reward !== 'kit') return '';
+                if (p.race_category_id && !this.categoryFor(0)?.free_kit) return "A free race kit doesn't cover " + this.categoryName(0) + '.';
+                return this.discount_code ? 'Remove the discount code to use your free race kit. The kit already covers the whole fee.' : '';
+            },
+
+            get creditUsed() {
+                if (!this.reward || this.rewardProblem) return 0;
+                const due = Math.max(0, round2(this.subtotal - this.discountTotal));
+                return this.reward === 'kit' ? due : Math.min(this.rewards.balance, due);
+            },
+
+            get nothingToPay() {
+                return this.creditUsed > 0 && this.totalDue === 0;
+            },
+
             get totalDue() {
-                return Math.max(0, round2(this.subtotal - this.discountTotal));
+                return Math.max(0, round2(this.subtotal - this.discountTotal - this.creditUsed));
             },
 
             get nextTier() {
@@ -407,7 +447,12 @@
                     return false;
                 }
 
-                if (!this.fileName) {
+                if (this.rewardProblem) {
+                    this.clientErrorMessage = this.rewardProblem;
+                    return false;
+                }
+
+                if (!this.nothingToPay && !this.fileName) {
                     this.clientErrors.proof = true;
                     this.clientErrorMessage = 'Please upload your proof of payment.';
                     return false;

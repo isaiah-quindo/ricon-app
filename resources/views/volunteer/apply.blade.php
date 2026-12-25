@@ -35,7 +35,7 @@
             <p class="text-gray-600 text-lg mb-6">{{ $current->isOpen()
                 ? 'You already have an application under review. We will email you our decision.'
                 : "You're already a RiCON volunteer. We'll email you when we need volunteers for a race." }}</p>
-            <a href="{{ route('volunteer.dashboard') }}" class="inline-flex py-3 px-6 text-lg font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors">Go to My Volunteer Page</a>
+            <a href="{{ route('dashboard') }}" class="inline-flex py-3 px-6 text-lg font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors">Go to My Volunteer Page</a>
         </div>
         @else
         @include('volunteer.partials.form')

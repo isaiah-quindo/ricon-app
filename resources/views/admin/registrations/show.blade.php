@@ -148,6 +148,8 @@
                 </a>
             </div>
         </div>
+        @elseif($registration->credit_amount && (float) $registration->price_paid === 0.0)
+        <p class="bg-white rounded-xl border border-gray-200 p-6 text-sm text-gray-700"><strong class="font-semibold text-gray-900">No payment to check.</strong> {{ $registration->usedFreeKit() ? 'A free race kit from volunteering' : 'Volunteer credit' }} covered the whole fee.</p>
         @endif
 
         {{-- Admin Notes --}}
@@ -520,6 +522,13 @@
                         · −₱{{ number_format($registration->discount_amount, 2) }}
                     </span>
                 </div>
+                @endif
+                @if($registration->credit_amount)
+                <div class="flex justify-between">
+                    <span class="text-xs text-indigo-500">{{ $registration->usedFreeKit() ? 'Free Race Kit' : 'Volunteer Credit' }}</span>
+                    <span class="text-xs font-semibold text-green-700">−₱{{ number_format($registration->credit_amount, 2) }}</span>
+                </div>
+                <p class="text-xs text-indigo-700">{{ $registration->status === 'rejected' ? 'Given back when this was rejected. Earned' : 'Earned' }} at {{ $registration->creditUses->pluck('raceVolunteer.race.name')->unique()->join(', ', ' and ') }}.</p>
                 @endif
                 <div class="flex justify-between pt-2 border-t border-indigo-200">
                     <span class="text-xs font-semibold text-indigo-700">Paid</span>

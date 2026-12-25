@@ -30,20 +30,22 @@ class RegisteredUserController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+            ...User::NAME_RULES,
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
-        ]);
+        ], ['email.unique' => 'This email already has an account. Log in instead.']);
 
         $user = User::create([
-            'name' => $request->name,
+            'first_name' => $request->first_name,
+            'last_name' => $request->last_name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
         ]);
 
-        event(new Registered($user));
+        // Sends the verification email after the page, so nobody waits for it. If it fails, they can send a new one after logging in.
+        defer(fn () => rescue(fn () => event(new Registered($user))));
 
-        return redirect()->route('register.success');
+        return redirect()->route('register.success')->with('email', $user->email);
     }
 
     public function success(): View

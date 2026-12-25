@@ -28,7 +28,8 @@ class VolunteerRegistrationTest extends TestCase
     private function payload(array $overrides = []): array
     {
         return array_merge([
-            'full_name'             => 'Joanna Reyes',
+            'first_name'            => 'Joanna',
+            'last_name'             => 'Reyes',
             'email'                 => 'Joanna@Example.com',
             'password'              => 'mountain-pass',
             'password_confirmation' => 'mountain-pass',
@@ -98,7 +99,7 @@ class VolunteerRegistrationTest extends TestCase
     {
         $this->apply()->assertOk();
 
-        $this->get('/volunteer')->assertSee('My Application')->assertSee(route('volunteer.dashboard'))->assertDontSee(route('volunteer.apply'));
+        $this->get('/volunteer')->assertSee('My Application')->assertSee(route('dashboard'))->assertDontSee(route('volunteer.apply'));
     }
 
     public function test_applying_creates_a_volunteer_account_and_application(): void
@@ -127,7 +128,7 @@ class VolunteerRegistrationTest extends TestCase
         $mail = new VolunteerApplicationReceived(VolunteerApplication::sole());
 
         $mail->assertSeeInHtml('Sweepers');
-        $mail->assertSeeInHtml(route('volunteer.dashboard'));
+        $mail->assertSeeInHtml(route('dashboard'));
         $mail->assertSeeInHtml('Verify your email');
         $mail->assertSeeInText('Baguio City');
 
@@ -220,9 +221,9 @@ class VolunteerRegistrationTest extends TestCase
 
     public function test_the_portal_needs_a_login_and_a_verified_email(): void
     {
-        $this->get('/volunteer/dashboard')->assertRedirect('/login');
+        $this->get('/dashboard')->assertRedirect('/login');
         $this->actingAs($this->volunteer(['email_verified_at' => null]))
-            ->get('/volunteer/dashboard')->assertRedirect('/verify-email');
+            ->get('/dashboard')->assertRedirect('/verify-email');
     }
 
     public function test_volunteers_see_only_their_own_application(): void
@@ -231,8 +232,8 @@ class VolunteerRegistrationTest extends TestCase
         $owner = User::sole();
         $owner->markEmailAsVerified();
 
-        $this->actingAs($owner)->get('/volunteer/dashboard')->assertOk()->assertSee('Under review')->assertSee('Sweepers, Driver');
-        $this->actingAs($this->volunteer())->get('/volunteer/dashboard')->assertOk()->assertDontSee('Sweepers')->assertSee('not applied');
+        $this->actingAs($owner)->get('/dashboard')->assertOk()->assertSee('Under review')->assertSee('What happens next');
+        $this->actingAs($this->volunteer())->get('/dashboard')->assertOk()->assertDontSee('Under review')->assertSee('Become a volunteer');
     }
 
     public function test_login_and_verification_lead_to_the_portal(): void
@@ -243,10 +244,10 @@ class VolunteerRegistrationTest extends TestCase
         $url = $this->verificationUrl($user);
         $this->get($url)->assertRedirect('/login');
         $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect($url);
-        $this->get($url)->assertRedirect('/volunteer/dashboard?verified=1');
-        $this->get('/volunteer/dashboard?verified=1')->assertOk()->assertSee('Your email is verified.');
-        $this->get('/volunteer/dashboard')->assertOk()->assertDontSee('Your email is verified.');
-        $this->get('/login')->assertRedirect('/volunteer/dashboard');
+        $this->get($url)->assertRedirect('/dashboard?verified=1');
+        $this->get('/dashboard?verified=1')->assertOk()->assertSee('Your email is verified.');
+        $this->get('/dashboard')->assertOk()->assertDontSee('Your email is verified.');
+        $this->get('/login')->assertRedirect('/dashboard');
     }
 
     public function test_older_applications_are_linked_only_after_the_email_is_verified(): void

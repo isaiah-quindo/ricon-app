@@ -5,16 +5,22 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\VolunteerApplication;
 use App\Models\VolunteerRole;
+use App\Services\VolunteerCredits;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /** The people accepted as volunteers. Deciding who gets in happens in VolunteerApplicationController. */
 class VolunteerController extends Controller
 {
     public function index(Request $request)
     {
+        $volunteers = $this->filtered($request)->paginate(20)->withQueryString();
+
         return view('admin.volunteers.index', [
-            'volunteers' => $this->filtered($request)->paginate(20)->withQueryString(),
+            'volunteers' => $volunteers,
+            'credits'    => $this->credits($volunteers->getCollection()),
             'total'      => VolunteerApplication::approved()->count(),
             'roles'      => VolunteerRole::orderBy('sort_order')->pluck('name'),
             'sizes'      => config('volunteer.options.shirt_size'),
@@ -45,6 +51,20 @@ class VolunteerController extends Controller
 
             fclose($handle);
         }, 'volunteers-' . now()->format('Y-m-d') . '.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    /** @return array<string, ?string> application id => "₱1,500 credit". Only looks up people with recorded hours. */
+    private function credits(Collection $volunteers): array
+    {
+        $worked = VolunteerApplication::whereHas('raceVolunteers', fn ($q) => $q->whereNotNull('reward'))
+            ->where(fn ($q) => $q->whereIn('user_id', $volunteers->pluck('user_id')->filter())
+                ->orWhereIn(DB::raw('lower(email)'), $volunteers->map(fn ($person) => strtolower($person->email))))
+            ->get(['user_id', 'email']);
+
+        return $volunteers->filter(fn ($person) => $worked->contains(fn ($other) => $person->user_id
+            ? $other->user_id === $person->user_id
+            : strtolower($other->email) === strtolower($person->email)))
+            ->mapWithKeys(fn ($person) => [$person->id => VolunteerCredits::forApplication($person)->label()])->all();
     }
 
     private function filtered(Request $request): Builder

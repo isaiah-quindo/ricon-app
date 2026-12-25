@@ -5,13 +5,16 @@ namespace App\Models;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 // `role` is left out on purpose: it decides admin access, so it must be set explicitly.
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'first_name', 'last_name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -32,14 +35,26 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
+    /** For every form that creates an account. Short enough that both fit in `name`. */
+    public const NAME_RULES = [
+        'first_name' => ['required', 'string', 'max:100'],
+        'last_name'  => ['required', 'string', 'max:100'],
+    ];
+
+    /** `name` is the full name shown everywhere. It follows the first and last names. */
+    protected static function booted(): void
+    {
+        static::saving(function (User $user) {
+            if ($user->isDirty(['first_name', 'last_name']) && $user->first_name) {
+                $user->name = trim("{$user->first_name} {$user->last_name}");
+            }
+        });
+    }
+
     /** Where to send this user after signing in, confirming a password or verifying an email. */
     public function homePath(): string
     {
-        return match ($this->role) {
-            'admin'     => route('admin.dashboard', absolute: false),
-            'volunteer' => route('volunteer.dashboard', absolute: false),
-            default     => '/',
-        };
+        return route($this->role === 'admin' ? 'admin.dashboard' : 'dashboard', absolute: false);
     }
 
     public function volunteerApplications()
@@ -47,9 +62,29 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(VolunteerApplication::class);
     }
 
-    public function registrations()
+    /**
+     * Race entries under this email. There's no link column, so an email an admin corrects moves the entry
+     * to the right account. Only show these once the email is verified.
+     */
+    public function raceEntries(): Builder
     {
-        return $this->hasMany(Registration::class);
+        return Registration::forEmail($this->email);
+    }
+
+    /** Groups this person booked, whether or not they're running. */
+    public function organizedGroups(): Builder
+    {
+        return RegistrationGroup::groups()->forOrganizer($this->email);
+    }
+
+    /** Ends every session and "remember me" login, for when an account changes hands or its password is reset. */
+    public function logOutEverywhere(): void
+    {
+        $this->forceFill(['remember_token' => Str::random(60)])->save();
+
+        if (config('session.driver') === 'database') {
+            DB::connection(config('session.connection'))->table(config('session.table'))->where('user_id', $this->id)->delete();
+        }
     }
 
     /**

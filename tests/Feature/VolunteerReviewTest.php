@@ -85,7 +85,7 @@ class VolunteerReviewTest extends TestCase
         }
         $this->assertStringContainsString('RV-0002,"Ben Cruz"', $this->get(route('admin.volunteers.export'))->streamedContent());
         $this->assertSame('RV-12345', (new VolunteerApplication)->forceFill(['volunteer_number' => 12345])->volunteer_code);
-        $this->actingAs($again->user)->get(route('volunteer.dashboard'))->assertSeeInOrder(['Ben Cruz', 'RiCON volunteer', 'RV-0002']);
+        $this->actingAs($again->user)->get(route('dashboard'))->assertSeeInOrder(['data-membership-card="member"', 'Ben Cruz', 'RV-0002'], false);
     }
 
     public function test_approving_records_who_decided_and_emails(): void
@@ -101,7 +101,7 @@ class VolunteerReviewTest extends TestCase
 
         $mail = new VolunteerApplicationApproved($application);
         $mail->assertSeeInHtml('when we need volunteers for a race');
-        $mail->assertSeeInText(route('volunteer.dashboard'));
+        $mail->assertSeeInText(route('dashboard'));
 
         $this->get($this->url())->assertSee('Race Director')->assertDontSee('Approve and Send Email');
     }
@@ -110,8 +110,8 @@ class VolunteerReviewTest extends TestCase
     {
         $this->actingAs($this->admin)->post($this->url('approve'));
 
-        $this->actingAs($this->application->user)->get('/volunteer/dashboard')
-            ->assertSee('RiCON volunteer')->assertSee('Volunteer for a race')->assertDontSee('Apply again');
+        $this->actingAs($this->application->user)->get('/dashboard')
+            ->assertSee('data-membership-card="member"', false)->assertSee('Volunteer for a race')->assertDontSee('Apply again');
         $this->get('/volunteer/apply')->assertSee('already a RiCON volunteer')->assertDontSee('id="volForm"', false);
     }
 
@@ -132,7 +132,7 @@ class VolunteerReviewTest extends TestCase
         (new VolunteerApplicationDeclined($application))->assertSeeInHtml('Please try again after your first aid course.');
 
         // They can apply again now.
-        $this->actingAs($application->user)->get('/volunteer/dashboard')->assertSee('Apply again');
+        $this->actingAs($application->user)->get('/dashboard')->assertSee('Apply again');
         $this->get('/volunteer/apply')->assertSee('id="volForm"', false);
     }
 

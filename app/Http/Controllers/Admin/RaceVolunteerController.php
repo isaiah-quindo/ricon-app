@@ -32,6 +32,8 @@ class RaceVolunteerController extends Controller
             'slotCounts' => $this->slotCounts($race),
             'running'    => $this->running($race, $volunteers->pluck('application.email')),
             'toEmail'    => $race->raceVolunteers()->toEmail()->count(),
+            'toReward'   => $race->raceVolunteers()->toEmailReward()->count(),
+            'hoursMissing' => $race->raceVolunteers()->active()->whereNull('hours')->count(),
             'toInvite'   => VolunteerApplication::toInvite($race)->count(),
             'addable'    => VolunteerApplication::approved()
                 ->whereDoesntHave('raceVolunteers', fn ($q) => $q->active()->where('race_id', $race->id))

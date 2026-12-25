@@ -30,7 +30,7 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('admin.dashboard'));
     }
 
-    public function test_other_users_are_sent_to_the_home_page_after_login(): void
+    public function test_runners_are_sent_to_my_races_after_login(): void
     {
         $user = User::factory()->create(['role' => 'user']);
 
@@ -40,7 +40,7 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
-        $response->assertRedirect('/');
+        $response->assertRedirect(route('dashboard'));
     }
 
     public function test_users_can_not_authenticate_with_invalid_password(): void

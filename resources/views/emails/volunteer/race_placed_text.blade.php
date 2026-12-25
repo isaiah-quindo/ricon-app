@@ -24,7 +24,7 @@ We'll send you the exact place {!! $volunteer->schedule ? '' : 'and times ' !!}b
 
 @if($volunteer->application->user_id)
 Go to your volunteer page:
-{!! route('volunteer.dashboard') !!}
+{!! route('dashboard') !!}
 
 @endif
 Thank you for being part of the village.

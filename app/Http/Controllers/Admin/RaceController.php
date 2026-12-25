@@ -54,6 +54,9 @@ class RaceController extends Controller
         if ($previous && $previous->payment_account_number === $race->payment_account_number) {
             $race->payment_qr = $previous->payment_qr;
         }
+        if ($previous) {
+            $race->fill($previous->only('credit_hours', 'credit_amount', 'kit_hours')); // volunteer rewards
+        }
 
         $this->saveImages($request, $race);
         $race->save();
@@ -160,6 +163,7 @@ class RaceController extends Controller
             'contact_email'          => 'required|email|max:255',
             'registration_opens_at'  => 'nullable|date',
             'registration_closes_at' => 'nullable|date' . ($request->filled('registration_opens_at') ? '|after:registration_opens_at' : ''),
+            'runner_edits_until'     => 'nullable|date',
             'payment_bank'           => "{$needed}|string|max:255",
             'payment_account_name'   => "{$needed}|string|max:255",
             'payment_account_number' => "{$needed}|string|max:255",

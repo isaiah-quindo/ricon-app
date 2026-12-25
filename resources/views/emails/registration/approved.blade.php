@@ -215,6 +215,8 @@
                 Please keep this email for your records. Present your bib number on race day. We'll send more details about the event as the date approaches.
             </p>
 
+            @include('emails.registration._account_button')
+
             <p class="text">See you at the finish line! 🏔️</p>
         </div>
 

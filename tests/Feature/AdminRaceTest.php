@@ -108,7 +108,9 @@ class AdminRaceTest extends TestCase
     {
         $race = Race::factory()->create(['payment_account_number' => '999', 'payment_qr' => 'races/old.png']);
 
+        Race::query()->update(['credit_hours' => 5, 'credit_amount' => 1200, 'kit_hours' => 10]);
         $this->post(route('admin.races.store'), $this->details(['name' => 'Same Account']));
+        $this->assertSame([5.0, 1200.0, 10.0], array_values(Race::firstWhere('name', 'Same Account')->only('credit_hours', 'credit_amount', 'kit_hours')));
         $this->assertSame('races/old.png', Race::firstWhere('name', 'Same Account')->payment_qr);
 
         $this->post(route('admin.races.store'), $this->details(['name' => 'Other Account', 'payment_account_number' => '111']));

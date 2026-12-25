@@ -7,7 +7,7 @@ We'll email you when we need volunteers for a race. You can then choose the role
 
 @if($application->user_id)
 Go to your volunteer page:
-{!! route('volunteer.dashboard') !!}
+{!! route('dashboard') !!}
 
 @endif
 Thank you for being part of the village.

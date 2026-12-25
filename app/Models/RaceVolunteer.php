@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\RaceVolunteerStatus as Status;
+use App\Services\VolunteerCredits;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,11 @@ class RaceVolunteer extends Model
         'emailed_status' => Status::class,
         'emailed_schedule' => 'array',
         'emailed_at'     => 'immutable_datetime',
+        // Hours worked: null until an admin records them, 0 if they didn't show up.
+        'hours'          => 'float',
+        'reward_amount'  => 'float',
+        'emailed_hours'  => 'float',
+        'hours_at'       => 'immutable_datetime',
     ];
 
     public function race()
@@ -43,6 +49,40 @@ class RaceVolunteer extends Model
     public function preferredRoles()
     {
         return $this->belongsToMany(VolunteerRole::class, 'race_volunteer_preferences')->orderBy('sort_order');
+    }
+
+    public function creditUses()
+    {
+        return $this->hasMany(VolunteerCreditUse::class);
+    }
+
+    /** Entries paid with this reward, leaving out rejected ones. */
+    public function heldUses()
+    {
+        return $this->creditUses()->held();
+    }
+
+    /** Hours recorded or corrected since they were last told. Matches needsRewardEmail(). */
+    public function scopeToEmailReward($query)
+    {
+        return $query->whereNotNull('hours')->where(fn ($q) => $q
+            ->where(fn ($q) => $q->whereNull('emailed_hours')->where('hours', '>', 0))
+            ->orWhereColumn('emailed_hours', '!=', 'hours'));
+    }
+
+    public function needsRewardEmail(): bool
+    {
+        return $this->hours !== null && ($this->emailed_hours === null ? $this->hours > 0 : $this->emailed_hours !== $this->hours);
+    }
+
+    /** "₱1,500 credit", "Free race kit" or null */
+    public function rewardLabel(): ?string
+    {
+        return match ($this->reward) {
+            'credit' => VolunteerCredits::peso($this->reward_amount) . ' credit',
+            'kit'    => 'Free race kit',
+            default  => null,
+        };
     }
 
     public function scopeActive($query)
@@ -84,6 +124,8 @@ class RaceVolunteer extends Model
     /** Adds them, or brings back someone who withdrew. Forgets the old role and what they were told. */
     public function startOver(array $attributes): void
     {
+        abort_if($this->hours !== null, 409, 'Their hours for this race are already recorded.');
+
         $this->forceFill([
             'status' => Status::Offered, 'volunteer_role_id' => null, 'schedule' => null,
             'emailed_status' => null, 'emailed_role_id' => null, 'emailed_schedule' => null, 'emailed_at' => null,

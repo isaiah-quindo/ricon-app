@@ -12,7 +12,7 @@ WHAT HAPPENS NEXT
 @endforeach
 
 View your application:
-{!! route('volunteer.dashboard') !!}
+{!! route('dashboard') !!}
 
 Thanks for being part of the village.
 Questions? Email us at partnership@ricon.ph

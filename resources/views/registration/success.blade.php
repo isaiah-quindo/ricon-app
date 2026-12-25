@@ -36,7 +36,7 @@
                 @if($participantCount > 1)
                 All {{ $participantCount }} registrations have been submitted. Our team will review your payment proof and email each participant once their spot is confirmed.
                 @else
-                Your registration has been submitted successfully. Our team will review your payment proof and notify you by email once your registration is confirmed.
+                Your registration has been submitted successfully. Our team will {{ session('nothing_to_pay') ? 'check it' : 'review your payment proof' }} and notify you by email once your registration is confirmed.
                 @endif
             </p>
 
@@ -58,11 +58,11 @@
                 <div class="space-y-3">
                     <div class="flex items-start gap-3">
                         <div class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">1</div>
-                        <p class="text-sm text-gray-700">Our admin team reviews your proof of payment within 2-3 days.</p>
+                        <p class="text-sm text-gray-700">Our admin team reviews your {{ session('nothing_to_pay') ? 'registration' : 'proof of payment' }} within 2-3 days.</p>
                     </div>
                     <div class="flex items-start gap-3">
                         <div class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">2</div>
-                        <p class="text-sm text-gray-700">Once verified, your registration is approved and a bib number is assigned.</p>
+                        <p class="text-sm text-gray-700">Once {{ session('nothing_to_pay') ? 'checked' : 'verified' }}, your registration is approved and a bib number is assigned.</p>
                     </div>
                     <div class="flex items-start gap-3">
                         <div class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">3</div>
@@ -75,6 +75,17 @@
                         </p>
                     </div>
                 </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-gray-200 p-6 text-left mb-6">
+                @if(auth()->user()?->hasVerifiedEmail() && auth()->user()->role !== 'admin')
+                <h2 class="text-base font-semibold text-gray-900">Follow it on your dashboard</h2>
+                <p class="text-sm text-gray-700 mt-1 mb-3">See the status and bib number of entries registered with your email.</p>
+                <a href="{{ route('dashboard') }}" class="text-sm font-semibold text-orange-700 hover:underline">Go to My Dashboard</a>
+                @else
+                <h2 class="text-base font-semibold text-gray-900">Check your email</h2>
+                <p class="text-sm text-gray-700 mt-1">{{ $participantCount > 1 ? 'We sent each runner and the organizer a link to create an account. There, they can follow their status and see their bib number.' : 'We sent you a link to create your account. There, you can follow your status and see your bib number.' }}</p>
+                @endif
             </div>
 
             <div class="flex flex-col sm:flex-row gap-3 justify-center">

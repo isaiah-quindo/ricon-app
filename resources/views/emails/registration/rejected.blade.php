@@ -192,6 +192,8 @@
                 If you believe this is a mistake or would like to clarify, please don't hesitate to reach out to us by replying to this email. We'd be happy to help.
             </p>
 
+            @include('emails.registration._account_button')
+
             <p class="text">Thank you for your interest and we hope to see you in future events! 🙏</p>
         </div>
 

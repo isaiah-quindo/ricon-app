@@ -90,6 +90,11 @@ class RegistrationGroup extends Model
         return $query->where('participant_count', '>', 1);
     }
 
+    public function scopeForOrganizer($query, string $email)
+    {
+        return $query->whereRaw('lower(organizer_email) = ?', [strtolower($email)]);
+    }
+
     /** The one uploaded receipt, shared by every member of the group. */
     public function paymentProof()
     {

@@ -35,6 +35,7 @@ $textarea = 'w-full rounded-lg border text-sm px-3.5 py-2.5 focus:outline-none f
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
             @include('admin.races._field', ['name' => 'registration_opens_at', 'label' => 'Opens', 'type' => 'datetime-local', 'value' => $localTime($race->registration_opens_at)])
             @include('admin.races._field', ['name' => 'registration_closes_at', 'label' => 'Closes', 'type' => 'datetime-local', 'value' => $localTime($race->registration_closes_at)])
+            @include('admin.races._field', ['name' => 'runner_edits_until', 'label' => 'Runners can edit details until', 'type' => 'date', 'value' => $race->runner_edits_until?->format('Y-m-d'), 'hint' => 'Mobile number, shirt size and emergency contact. If empty, ' . \App\Models\Race::RUNNER_EDIT_DAYS . ' days before the race. Set it before you order shirts.'])
         </div>
     </section>
 

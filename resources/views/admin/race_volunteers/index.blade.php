@@ -10,11 +10,15 @@ $input = 'w-full rounded-lg border border-gray-200 bg-white text-sm text-gray-70
 $head = 'px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap';
 $isOpen = $race->isVolunteeringOpen();
 $raceEnd = $race->ends_on ?? $race->starts_on;
+$recording = $race->canRecordHours();
+// Roles can still change until the race's last day. After that, what they wanted makes room for what they did.
+$planning = $race->lastDay()->toDateString() > now(\App\Models\Race::TIMEZONE)->toDateString();
+$columns = ['Volunteer', ...($recording ? ['Hours worked'] : []), ...($planning ? ['Would like', 'Can help'] : []), 'Status', 'Role and times'];
 $filtering = request()->anyFilled(['search', 'status', 'role', 'day', 'works']);
 $badges = ['offered' => 'bg-amber-50 text-amber-800', 'assigned' => 'bg-green-50 text-green-800', 'waitlisted' => 'bg-indigo-50 text-indigo-700', 'withdrawn' => 'bg-gray-100 text-gray-600'];
 @endphp
 
-@if($roles->isEmpty())
+@if($roles->isEmpty() && ! $recording)
 <div class="bg-white rounded-xl border border-gray-200 p-10 text-center">
     <h2 class="text-base font-semibold text-gray-900">What help does this race need?</h2>
     <p class="text-sm text-gray-600 mt-1 mb-5">Choose the roles and days first. Then volunteers can apply.</p>
@@ -22,6 +26,7 @@ $badges = ['offered' => 'bg-amber-50 text-amber-800', 'assigned' => 'bg-green-50
 </div>
 @else
 
+@if($roles->isNotEmpty())
 <section class="bg-white rounded-xl border border-gray-200 p-5 mb-4">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -66,7 +71,19 @@ $badges = ['offered' => 'bg-amber-50 text-amber-800', 'assigned' => 'bg-green-50
     </ul>
 </section>
 
-@if($toEmail)
+@endif
+
+@if($recording)
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4 bg-white border border-gray-200 rounded-xl px-5 py-3.5">
+    <p class="text-sm text-gray-900"><span>{{ $hoursMissing ? ($hoursMissing === 1 ? '1 person has' : "{$hoursMissing} people have") . ' no hours recorded yet.' : ($total ? 'Everyone has their hours recorded.' : 'Add the people who helped, then record their hours.') }}</span>
+        <span class="block text-gray-600 mt-0.5">@if($race->credit_amount > 0){{ $race->credit_hours }} hours or more earns {{ \App\Services\VolunteerCredits::peso($race->credit_amount) }} credit. {{ $race->kit_hours }} hours or more earns a free race kit instead.@else{{ $race->kit_hours }} hours or more earns a free race kit.@endif <a href="{{ route('admin.volunteer-rewards.index') }}#race-{{ $race->id }}" class="font-medium text-indigo-600 hover:underline">Change rewards</a></span></p>
+    <div class="flex flex-wrap gap-2">
+        @if($toReward)<a href="{{ route('admin.races.volunteers.rewards', $race) }}" class="{{ $gray }}">Send Rewards Email ({{ $toReward }})</a>@endif
+    </div>
+</div>
+@endif
+
+@if($toEmail && $planning)
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4 bg-amber-50 border border-amber-200 rounded-xl px-5 py-3.5">
     <p class="text-sm text-amber-900">{{ $toEmail === 1 ? "1 person hasn't" : "{$toEmail} people haven't" }} been emailed their latest assignment.</p>
     <a href="{{ route('admin.races.volunteers.assignments', $race) }}" class="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors">Review and Send</a>
@@ -111,7 +128,7 @@ $badges = ['offered' => 'bg-amber-50 text-amber-800', 'assigned' => 'bg-green-50
     <table class="min-w-full divide-y divide-gray-100">
         <thead class="bg-gray-50">
             <tr>
-                @foreach(['Volunteer', 'Would like', 'Can help', 'Status', 'Role and times'] as $column)<th class="{{ $head }}">{{ $column }}</th>@endforeach
+                @foreach($columns as $column)<th class="{{ $head }}">{{ $column }}</th>@endforeach
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 text-sm text-gray-700">
@@ -131,6 +148,10 @@ $badges = ['offered' => 'bg-amber-50 text-amber-800', 'assigned' => 'bg-green-50
                     @if($runs)<p class="mt-1.5 text-xs font-medium text-amber-700">Also running {{ $runs }}</p>@endif
                     @unless($isApproved)<p class="mt-1.5 text-xs font-medium text-red-600">No longer an approved volunteer</p>@endunless
                 </td>
+                @if($recording)
+                <td class="px-5 py-4 min-w-56">@if($isWithdrawn)<span class="text-gray-500">Withdrew</span>@else @include('admin.race_volunteers._hours_cell') @endif</td>
+                @endif
+                @if($planning)
                 <td class="px-5 py-4 min-w-40">
                     {{ $volunteer->preferredRoles->pluck('name')->implode(', ') ?: 'Not given' }}
                     @if($volunteer->note)<p class="mt-1.5 text-xs text-gray-600 whitespace-pre-line break-words">“{{ $volunteer->note }}”</p>@endif
@@ -138,11 +159,18 @@ $badges = ['offered' => 'bg-amber-50 text-amber-800', 'assigned' => 'bg-green-50
                 <td class="px-5 py-4 min-w-48 text-xs leading-5">
                     @forelse($volunteer->availabilityLines() as $line)<span class="block">{{ $line }}</span>@empty Not given @endforelse
                 </td>
+                @endif
                 <td class="px-5 py-4 whitespace-nowrap">
+                    @if($volunteer->hours !== null)
+                    <span class="inline-block px-2.5 py-1 text-xs font-medium rounded-full {{ $volunteer->hours > 0 ? $badges['assigned'] : $badges['withdrawn'] }}">{{ $volunteer->hours > 0 ? 'Worked' : "Didn't show up" }}</span>
+                    @else
                     <span class="inline-block px-2.5 py-1 text-xs font-medium rounded-full {{ $badges[$volunteer->status->value] }}">{{ $volunteer->status->label() }}</span>
-                    @if($volunteer->needsEmail())
+                    @endif
+                    @if($volunteer->needsRewardEmail())<span class="block mt-1.5 text-xs text-amber-700">Rewards email not sent yet</span>
+                    @elseif($volunteer->emailed_hours !== null)<span class="block mt-1.5 text-xs text-gray-500">Rewards email sent</span>@endif
+                    @if($planning && $volunteer->needsEmail())
                     <span class="block mt-1.5 text-xs text-amber-700">Email not sent yet</span>
-                    @elseif($volunteer->emailed_at && ! $isWithdrawn)
+                    @elseif($planning && $volunteer->emailed_at && ! $isWithdrawn)
                     <span class="block mt-1.5 text-xs text-gray-500">Told {{ $volunteer->emailed_at->timezone(\App\Models\Race::TIMEZONE)->format('M j') }}</span>
                     @endif
                 </td>
@@ -154,18 +182,21 @@ $badges = ['offered' => 'bg-amber-50 text-amber-800', 'assigned' => 'bg-green-50
                     <p class="font-medium text-gray-900">{{ $volunteer->role->name }}</p>
                     <p class="mt-1 text-xs leading-5">@forelse($volunteer->scheduleLines() as $line)<span class="block">{{ $line }}</span>@empty<span class="font-medium text-amber-700">No times yet</span>@endforelse</p>
                     @endif
+                    @if($roles->isEmpty())<span class="text-gray-500">None</span>@endif
+                    @if($roles->isNotEmpty())
                     <button type="button" aria-haspopup="dialog" aria-label="{{ $volunteer->role ? 'Change assignment for' : 'Assign' }} {{ $person->full_name }}"
                         data-assign="{{ json_encode([
                             'url' => route('admin.races.volunteers.update', [$race, $volunteer]), 'name' => $person->full_name, 'emailed' => (bool) $volunteer->emailed_at,
                             'role' => $volunteer->status === \App\Enums\RaceVolunteerStatus::Waitlisted ? 'waitlist' : (string) $volunteer->volunteer_role_id,
                             'schedule' => $volunteer->slotKeys('schedule'), 'free' => $volunteer->slotKeys('availability'),
                         ]) }}"
-                        class="{{ $volunteer->role ? 'mt-2' : '' }} px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">{{ $volunteer->role ? 'Change' : 'Assign' }}</button>
+                        class="{{ $volunteer->role ? 'mt-2' : '' }} border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 px-3 py-1.5 text-xs font-medium rounded-lg shadow-sm transition-colors">{{ $volunteer->role ? 'Change' : 'Assign' }}</button>
+                    @endif
                     @endif
                 </td>
             </tr>
             @empty
-            <tr><td colspan="5" class="px-5 py-12 text-center text-gray-500">{{ $total ? 'Nobody matches these filters.' : 'Nobody has applied yet.' }}</td></tr>
+            <tr><td colspan="{{ count($columns) }}" class="px-5 py-12 text-center text-gray-500">{{ $total ? 'Nobody matches these filters.' : 'Nobody has applied yet.' }}</td></tr>
             @endforelse
         </tbody>
     </table>
@@ -178,7 +209,7 @@ $badges = ['offered' => 'bg-amber-50 text-amber-800', 'assigned' => 'bg-green-50
     <form method="POST" action="{{ route('admin.races.volunteers.store', $race) }}" class="p-6">
         @csrf
         <h2 id="add-title" class="text-base font-semibold text-gray-900">Add a volunteer</h2>
-        <p class="text-sm text-gray-600 mt-1 mb-5">For someone who asked you directly. You'll choose their role and times next. This sends no email.</p>
+        <p class="text-sm text-gray-600 mt-1 mb-5">For someone who asked you directly. {{ $roles->isNotEmpty() ? "You'll choose their role and times next. " : '' }}This sends no email.</p>
         @if($addable->isEmpty())
         <p class="text-sm text-gray-700">Every approved volunteer is already on the list.</p>
         @else
@@ -195,7 +226,7 @@ $badges = ['offered' => 'bg-amber-50 text-amber-800', 'assigned' => 'bg-green-50
         </div>
     </form>
 </dialog>
-@include('admin.race_volunteers._assign_dialog')
+@includeWhen($roles->isNotEmpty(), 'admin.race_volunteers._assign_dialog')
 @error('volunteer')
 @push('scripts')<script>document.getElementById('add-volunteer').showModal();</script>@endpush
 @enderror

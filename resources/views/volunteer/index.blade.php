@@ -5,7 +5,7 @@
 @section('og_description', 'Work a shift at a RiCON race and get the crew shirt, a meal, partner discounts, and race credit or a free race kit for longer shifts.')
 
 @php
-$ctaUrl = $hasApplied ? route('volunteer.dashboard') : route('volunteer.apply');
+$ctaUrl = $hasApplied ? route('dashboard') : route('volunteer.apply');
 $ctaLabel = $hasApplied ? 'My Application' : 'Apply to Volunteer';
 
 $rewards = [
