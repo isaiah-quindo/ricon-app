@@ -45,7 +45,7 @@ class VolunteerApplicationController extends Controller
             return $this->alreadyDecided($volunteerApplication);
         }
 
-        return $this->emailDecision($volunteerApplication, "{$volunteerApplication->full_name} is now a volunteer.");
+        return $this->emailDecision($volunteerApplication, "{$volunteerApplication->full_name} is now a volunteer, {$volunteerApplication->volunteer_code}.");
     }
 
     /** The decline page: an optional note beside a preview of the email. */
@@ -136,6 +136,10 @@ class VolunteerApplicationController extends Controller
 
             if (! $current->isOpen()) {
                 return false;
+            }
+
+            if ($status === VolunteerApplicationStatus::Approved) {
+                $current->assignVolunteerNumber();
             }
 
             $current->forceFill($extra + [

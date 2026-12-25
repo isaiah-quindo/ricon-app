@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** A race's Volunteers tab: who offered to help, and what they'll do. Nothing here sends email. */
+/** A race's Volunteers tab: who applied to help, and what they'll do. Nothing here sends email. */
 class RaceVolunteerController extends Controller
 {
     public function index(Request $request, Race $race)
@@ -29,6 +29,7 @@ class RaceVolunteerController extends Controller
             'total'      => $race->raceVolunteers()->count(),
             'roles'      => $race->volunteerRoles,
             'assigned'   => $this->assignedCounts($race),
+            'slotCounts' => $this->slotCounts($race),
             'running'    => $this->running($race, $volunteers->pluck('application.email')),
             'toEmail'    => $race->raceVolunteers()->toEmail()->count(),
             'toInvite'   => VolunteerApplication::toInvite($race)->count(),
@@ -43,7 +44,6 @@ class RaceVolunteerController extends Controller
     {
         $data = $request->validate([
             'volunteer' => ['required', 'uuid', Rule::exists('volunteer_applications', 'id')->where('status', 'approved')],
-            'role'      => ['nullable', 'uuid', $this->roleOf($race)],
         ], ['volunteer.required' => 'Choose a volunteer to add.']);
 
         $volunteer = DB::transaction(function () use ($race, $data) {
@@ -54,21 +54,37 @@ class RaceVolunteerController extends Controller
                 throw ValidationException::withMessages(['volunteer' => 'They are already on the list.']);
             }
 
-            $volunteer->startOver(['status' => ($data['role'] ?? null) ? Status::Assigned : Status::Offered, 'volunteer_role_id' => $data['role'] ?? null]);
+            $volunteer->startOver([]);
 
             return $volunteer;
         });
 
         return redirect()->route('admin.races.volunteers.index', $race)
+            ->with('assign', $volunteer->id) // opens the Assign window
             ->with('success', "{$volunteer->application->full_name} is on the list. No email was sent.");
     }
 
-    /** Gives someone a role, puts them on the waitlist, or takes their role away. */
+    /** Gives someone a role and the times they'll work, puts them on the waitlist, or takes their role away. */
     public function update(Request $request, Race $race, RaceVolunteer $raceVolunteer): RedirectResponse
     {
-        $role = $request->validate(['role' => ['nullable', 'string', $request->role === 'waitlist' ? 'in:waitlist' : $this->roleOf($race)]])['role'] ?? null;
+        $hasRole = $request->filled('role') && $request->role !== 'waitlist';
+        $data    = $request->validate([
+            'role'         => ['nullable', 'string', $request->role === 'waitlist' ? 'in:waitlist' : $this->roleOf($race)],
+            'schedule'     => [Rule::requiredIf($hasRole), 'array:' . $race->volunteerDays()->map->toDateString()->implode(',')],
+            'schedule.*'   => 'array',
+            'schedule.*.*' => [Rule::in(array_keys(config('volunteer.times')))],
+        ], [
+            'schedule.required' => 'Choose at least one time they\'ll work.',
+            'schedule.array'    => 'The days for this race changed. Choose the times again.',
+        ]);
+        $role     = $data['role'] ?? null;
+        $schedule = $hasRole ? $race->volunteerSlots($data['schedule']) : null;
 
-        $error = DB::transaction(function () use ($raceVolunteer, $role) {
+        if ($hasRole && ! $schedule) {
+            throw ValidationException::withMessages(['schedule' => 'Choose at least one time they\'ll work.']);
+        }
+
+        $error = DB::transaction(function () use ($raceVolunteer, $role, $schedule) {
             $volunteer = RaceVolunteer::lockForUpdate()->findOrFail($raceVolunteer->id);
 
             return match (true) {
@@ -79,6 +95,7 @@ class RaceVolunteerController extends Controller
                 default => $volunteer->update([
                     'status'            => match ($role) { null => Status::Offered, 'waitlist' => Status::Waitlisted, default => Status::Assigned },
                     'volunteer_role_id' => $role === 'waitlist' ? null : $role,
+                    'schedule'          => $schedule,
                 ]) ? null : 'Nothing was saved. Try again.',
             };
         });
@@ -97,17 +114,19 @@ class RaceVolunteerController extends Controller
         return response()->streamDownload(function () use ($volunteers, $running) {
             $handle = fopen('php://output', 'w');
 
-            fputcsv($handle, ['full_name', 'mobile_number', 'email', 'shirt_size', 'status', 'role', 'preferred_roles', 'can_help', 'note', 'also_running', 'told_by_email']);
+            fputcsv($handle, ['volunteer_id', 'full_name', 'mobile_number', 'email', 'shirt_size', 'status', 'role', 'assigned_times', 'preferred_roles', 'can_help', 'note', 'also_running', 'told_by_email']);
 
             foreach ($volunteers as $volunteer) {
                 $person = $volunteer->application;
                 fputcsv($handle, [
+                    $person->volunteer_code,
                     $person->full_name,
                     $person->mobile_number,
                     $person->email,
                     $person->shirt_size,
                     $volunteer->status->label(),
                     $volunteer->role?->name,
+                    implode('; ', $volunteer->scheduleLines()),
                     $volunteer->preferredRoles->pluck('name')->implode('; '),
                     implode('; ', $volunteer->availabilityLines()),
                     $volunteer->note,
@@ -127,6 +146,7 @@ class RaceVolunteerController extends Controller
         $status = Status::tryFrom($filter('status') ?? '');
         $role   = $race->volunteerRoles->firstWhere('id', $filter('role'));
         $day    = $race->volunteerDays()->first(fn ($day) => $day->toDateString() === $filter('day'));
+        $works  = $race->volunteerDays()->first(fn ($day) => $day->toDateString() === $filter('works'));
 
         return RaceVolunteer::where('race_id', $race->id)
             ->with(['application', 'role', 'preferredRoles'])
@@ -136,6 +156,7 @@ class RaceVolunteerController extends Controller
             ->when($role, fn ($q) => $q->where(fn ($q) => $q->where('volunteer_role_id', $role->id)
                 ->orWhereHas('preferredRoles', fn ($q) => $q->whereKey($role->id))))
             ->when($day, fn ($q) => $q->whereJsonContainsKey('availability->' . $day->toDateString()))
+            ->when($works, fn ($q) => $q->where('status', Status::Assigned)->where('schedule', 'like', '%"' . $works->toDateString() . '"%'))
             ->orderByRaw("case status when 'offered' then 0 when 'withdrawn' then 2 else 1 end")
             ->orderBy('created_at')
             ->orderBy('id');
@@ -151,6 +172,20 @@ class RaceVolunteerController extends Controller
     {
         return $race->raceVolunteers()->where('status', Status::Assigned)->groupBy('volunteer_role_id')
             ->selectRaw('volunteer_role_id, count(*) as people')->pluck('people', 'volunteer_role_id');
+    }
+
+    /** @return array<string, array<string, int>> role id => "2027-11-12 morning" => people working then */
+    private function slotCounts(Race $race): array
+    {
+        $counts = [];
+
+        foreach ($race->raceVolunteers()->where('status', Status::Assigned)->get(['volunteer_role_id', 'schedule']) as $volunteer) {
+            foreach ($volunteer->slotKeys('schedule') as $slot) {
+                $counts[$volunteer->volunteer_role_id][$slot] = ($counts[$volunteer->volunteer_role_id][$slot] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
     }
 
     /** @return array<string, string> email => the category they're running in this race */

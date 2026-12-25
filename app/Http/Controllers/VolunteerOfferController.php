@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** An approved volunteer offering to help at one race. Admins decide the role. */
+/** An approved volunteer applying to help at one race (an "offer" in the code). Admins decide the role. */
 class VolunteerOfferController extends Controller
 {
     public function edit(Request $request, Race $race)
@@ -22,7 +22,7 @@ class VolunteerOfferController extends Controller
 
         if ($offer ? ! $offer->canEdit() : ! $race->isVolunteeringOpen()) {
             return redirect()->route('volunteer.dashboard')->with('error', $offer && $offer->status !== Status::Withdrawn
-                ? "You can't change your offer for {$race->name} here any more. If something changed, email us."
+                ? "You can't change your application for {$race->name} here any more. If something changed, email us."
                 : "We're not looking for volunteers for {$race->name} right now.");
         }
 
@@ -64,7 +64,7 @@ class VolunteerOfferController extends Controller
             $offer->setRelation('race', $race->fresh());
 
             if (! $offer->canEdit()) {
-                throw ValidationException::withMessages(['roles' => "You can't change this offer any more. If something changed, email us."]);
+                throw ValidationException::withMessages(['roles' => "You can't change this application any more. If something changed, email us."]);
             }
 
             $details = ['availability' => array_map(fn ($times) => array_values(array_unique($times)), array_filter($data['availability'])), 'note' => $data['note'] ?? null];
@@ -72,7 +72,7 @@ class VolunteerOfferController extends Controller
             $offer->preferredRoles()->sync($data['roles']);
         });
 
-        return redirect()->route('volunteer.dashboard')->with('success', "Thank you. We have your offer to help at {$race->name}. We'll email you once we've planned the roles.");
+        return redirect()->route('volunteer.dashboard')->with('success', "Thank you. We have your application for {$race->name}. We'll email you once we've planned the roles.");
     }
 
     public function withdraw(Request $request, Race $race): RedirectResponse
@@ -87,6 +87,6 @@ class VolunteerOfferController extends Controller
 
     private function person(User $user): VolunteerApplication
     {
-        return $user->volunteerApplications()->approved()->latest()->first() ?? abort(403, 'Only approved volunteers can offer to help at a race.');
+        return $user->volunteerApplications()->approved()->latest()->first() ?? abort(403, 'Only approved volunteers can apply to help at a race.');
     }
 }

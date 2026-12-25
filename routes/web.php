@@ -20,6 +20,8 @@ use App\Http\Controllers\Admin\GrantApplicationController as AdminGrantApplicati
 use App\Http\Controllers\Admin\VolunteerApplicationController as AdminVolunteerApplicationController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\VolunteerApplicationController;
+use App\Http\Controllers\VolunteerDetailsController;
+use App\Http\Controllers\VolunteerPhotoController;
 use App\Http\Controllers\VolunteerOfferController;
 use App\Http\Controllers\VolunteerPortalController;
 use App\Http\Controllers\Admin\VolunteerController as AdminVolunteerController;
@@ -129,6 +131,16 @@ Route::prefix('volunteer')->name('volunteer.')->group(function () {
     // Any account with a verified email. Shows that account's own records only.
     Route::get('/dashboard', VolunteerPortalController::class)
         ->middleware(['auth', 'verified'])->name('dashboard');
+
+    Route::middleware(['auth', 'verified'])->group(function () {
+        Route::get('/details', [VolunteerDetailsController::class, 'edit'])->name('details.edit');
+        Route::put('/details', [VolunteerDetailsController::class, 'update'])->name('details.update');
+        Route::put('/photo', [VolunteerPhotoController::class, 'update'])->name('photo.update');
+        Route::delete('/photo', [VolunteerPhotoController::class, 'destroy'])->name('photo.destroy');
+    });
+
+    // Not behind 'verified': admins see these too, and their emails may never have been verified.
+    Route::get('/photo/{user}', [VolunteerPhotoController::class, 'show'])->middleware('auth')->name('photo.show');
 
     // Offering to help at one race. Approved volunteers only, checked in the controller.
     Route::middleware(['auth', 'verified'])->prefix('races/{race:slug}')->name('offer.')->group(function () {

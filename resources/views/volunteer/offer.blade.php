@@ -64,21 +64,10 @@ $isChange = $offer?->status === \App\Enums\RaceVolunteerStatus::Offered;
             <p class="text-gray-600 mt-1 mb-3">For example, if you have a car or want to be with a friend.</p>
             <textarea id="note" name="note" rows="3" maxlength="500" class="vol-input">{{ old('note', $offer?->note) }}</textarea>
 
-            <button type="submit" class="w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors">{{ $isChange ? 'Save Changes' : 'Offer to Help' }}</button>
+            <button type="submit" class="w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors">{{ $isChange ? 'Save Changes' : 'Apply' }}</button>
         </form>
     </div>
 </section>
-<script>
-    // Stops a fourth role from being picked. The server checks this too.
-    document.querySelectorAll('[data-max]').forEach((group) => {
-        const boxes = [...group.querySelectorAll('input')];
-        const update = () => {
-            const full = boxes.filter((box) => box.checked).length >= Number(group.dataset.max);
-            boxes.forEach((box) => box.disabled = full && ! box.checked);
-        };
-        group.addEventListener('change', update);
-        update();
-    });
-</script>
+@include('volunteer.partials.max_options')
 @include('volunteer.partials.styles')
 @endsection

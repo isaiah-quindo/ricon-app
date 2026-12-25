@@ -44,7 +44,8 @@ On approval, `Registration::assignBibNumber()` auto-assigns the next sequential 
 - **RaceCategory** — belongs to a `Race`; `slug` is unique within the race and fixed after creation (live tracking looks it up). `price` (regular fee), `early_birds` (JSON list of `{price, ends_at}`), `late_price`, `late_starts_at`, `max_slots`, `bib_start_number`, `is_active`. Only active categories appear on the public registration form. Always get the fee from `priceAt($time)`, never `price` directly.
 - A registration's race comes from its category; there is no `race_id` on registrations. Filter with the `forRace(?Race)` scope.
 - **Registration** — UUID PK. Belongs to `RaceCategory` and has one `PaymentProof`. Status tracked via `status` column. `reviewed_by` FK to `users`.
-- **RaceVolunteer** — one approved `VolunteerApplication` helping at one `Race`: availability, preferred roles, status (`App\Enums\RaceVolunteerStatus`) and role. `emailed_status`/`emailed_role_id` hold what they were last told, and volunteers only ever see that. Volunteering opens separately from registration: use `Race::isVolunteeringOpen()`.
+- **RaceVolunteer** — one approved `VolunteerApplication` helping at one `Race`: availability, preferred roles, status (`App\Enums\RaceVolunteerStatus`) and role. `availability` is when they said they're free; `schedule` is the times an admin confirmed (build it with `Race::volunteerSlots()`). `emailed_status`/`emailed_role_id`/`emailed_schedule` hold what they were last emailed, and decide who still needs an email. The volunteer's dashboard shows the current status and role as soon as an admin saves them. Volunteering opens separately from registration: use `Race::isVolunteeringOpen()`.
+- **VolunteerApplication** — a person's application, and their volunteer record once approved. `volunteer_number` (shown as `RV-0001` by `volunteer_code`) is given on approval by `assignVolunteerNumber()` and never reused.
 - **VolunteerRole** — one list shared by every race, the application form and `/volunteer`. Added, edited and removed from a race's Roles and Days page (`Admin\VolunteerRoleController`). A removed role that was ever used is kept with `is_active = false`, so past races and applications keep its name.
 - **DiscountCode** — covers either every race (`all_races`, including future categories) or chosen categories within one race. Check with `appliesTo($categoryId)`, never the pivot directly.
 - **PaymentProof** — image stored on AWS S3 (`payment_proofs/` directory), status: `pending/verified/rejected`.
@@ -61,7 +62,7 @@ On approval, `Registration::assignBibNumber()` auto-assigns the next sequential 
 - `Admin\RaceController` — races CRUD, open/close; `show` is the race's Overview tab (stat cards)
 - `Admin\RaceCategoryController` — the race's Categories tab, create/edit/delete; deleting is blocked once a category has registrations
 - `Admin\VolunteerController` — the list of accepted volunteers (approved applications). Deciding on them is `Admin\VolunteerApplicationController`
-- `Admin\RaceVolunteerController`, `RaceVolunteerSetupController`, `RaceVolunteerEmailController` — a race's Volunteers tab: people and roles, roles and days needed, and the two previewed emails. Only the email controller sends mail. `VolunteerOfferController` is the volunteer's side
+- `Admin\RaceVolunteerController`, `RaceVolunteerSetupController`, `RaceVolunteerEmailController` — a race's Volunteers tab: people and roles, roles and days needed, and the two previewed emails. Only the email controller sends mail. `VolunteerPortalController` (`/volunteer/dashboard`), `VolunteerOfferController` and `VolunteerDetailsController` are the volunteer's side
 - `Admin\DashboardController` — across all races: what needs attention, open races, revenue. One race's numbers belong on its Overview tab
 
 ### Views & Frontend
@@ -75,6 +76,7 @@ On approval, `Registration::assignBibNumber()` auto-assigns the next sequential 
 
 ### Storage & Mail
 - Payment proof images → AWS S3 (`s3` disk)
+- Volunteer photos → the `config('volunteer.photo_disk')` disk (`s3`, or `local` when `APP_ENV=local`). Private, served by `VolunteerPhotoController`; show them with `<x-avatar>`
 - Emails sent via **Resend** (`App\Mail\RegistrationApproved`, `App\Mail\RegistrationRejected`) using Markdown templates in `resources/views/emails/registration/`
 
 ### Database

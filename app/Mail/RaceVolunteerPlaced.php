@@ -10,7 +10,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-/** Tells a volunteer their role at a race, or that they're on the waitlist. */
+/** Tells a volunteer their role and times at a race, or that they're on the waitlist. */
 class RaceVolunteerPlaced extends Mailable
 {
     use Queueable, SerializesModels;
@@ -29,7 +29,7 @@ class RaceVolunteerPlaced extends Mailable
 
         return new Envelope(subject: match (true) {
             $this->waitlisted => "You're on the volunteer waitlist for {$race}",
-            $this->changed    => "Your volunteer role for {$race} changed",
+            $this->changed    => "Your volunteer assignment for {$race} changed",
             default           => "Your volunteer role for {$race}",
         });
     }

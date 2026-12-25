@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/** Which volunteers a race needs, on which days, and whether they can offer to help. */
+/** Which volunteers a race needs, on which days, and whether they can apply. */
 class RaceVolunteerSetupController extends Controller
 {
     private const MAX_DAYS = 14;
@@ -58,6 +58,12 @@ class RaceVolunteerSetupController extends Controller
                 throw ValidationException::withMessages(['needed' => "{$inUse->role->name} has people assigned, so it can't be removed. Move them first."]);
             }
 
+            $lost = $race->raceVolunteers()->where('status', RaceVolunteerStatus::Assigned)->get()->flatMap(fn ($volunteer) => array_keys($volunteer->schedule ?? []))
+                ->first(fn ($day) => $day < $data['volunteers_from'] || $day > $data['volunteers_until']);
+            if ($lost) {
+                throw ValidationException::withMessages(['volunteers_from' => 'People are assigned on ' . CarbonImmutable::parse($lost)->format('M j') . ", so that day can't be removed. Move them first."]);
+            }
+
             $race->update(['volunteers_from' => $data['volunteers_from'], 'volunteers_until' => $data['volunteers_until']]);
             $race->volunteerRoles()->sync($needed->map(fn ($count) => ['needed' => $count])->all());
         });
@@ -80,7 +86,7 @@ class RaceVolunteerSetupController extends Controller
         $race->update(['volunteers_open' => $open]);
 
         return back()->with('success', $open
-            ? "Volunteers can now offer to help at {$race->name}. No email was sent."
-            : "Volunteering for {$race->name} is closed. People who already offered stay on the list.");
+            ? "Volunteers can now apply for {$race->name}. No email was sent."
+            : "Volunteering for {$race->name} is closed. People who already applied stay on the list.");
     }
 }

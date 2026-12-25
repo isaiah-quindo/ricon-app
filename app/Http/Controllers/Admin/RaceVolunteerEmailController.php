@@ -8,7 +8,10 @@ use App\Mail\RaceVolunteersNeeded;
 use App\Models\Race;
 use App\Models\RaceVolunteer;
 use App\Models\VolunteerApplication;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
@@ -21,21 +24,25 @@ class RaceVolunteerEmailController extends Controller
     // Emails are sent while the admin waits, so one click sends a limited number.
     public const PER_CLICK = 50;
 
-    public function invite(Race $race)
+    public function invite(Request $request, Race $race)
     {
         $waiting = VolunteerApplication::toInvite($race);
-        $mail    = new RaceVolunteersNeeded($race, $waiting->clone()->first() ?? new VolunteerApplication(['full_name' => 'Ana Reyes']));
+        $people  = $waiting->clone()->limit(self::PER_CLICK)->get();
+        $shown   = $this->shown($request, $people);
+        $mail    = new RaceVolunteersNeeded($race, $shown ?? new VolunteerApplication(['full_name' => 'Ana Reyes']));
 
         return view('admin.race_volunteers.email', [
             'race'      => $race,
             'heading'   => 'Email volunteers about this race',
-            'intro'     => "Tells approved volunteers they can offer to help. It skips anyone who already offered or already got this email.",
+            'intro'     => "Tells approved volunteers they can apply for this race. It skips anyone who already applied or already got this email.",
             'count'     => $waiting->count(),
             'column'    => 'Email',
-            'people'    => $waiting->clone()->limit(self::PER_CLICK)->get()->map(fn ($person) => [$person->full_name, $person->email]),
+            'people'    => $people->map(fn ($person) => [$person->id, $person->full_name, $person->email]),
+            'shown'     => $shown?->id,
+            'to'        => $shown?->email,
             'noAccount' => VolunteerApplication::approved()->whereNull('user_id')->count(),
             'action'    => route('admin.races.volunteers.invite.send', $race),
-            'blocked'   => $race->isVolunteeringOpen() ? null : 'Open volunteering first, so people can offer when they get the email.',
+            'blocked'   => $race->isVolunteeringOpen() ? null : 'Open volunteering first, so people can apply when they get the email.',
             'subject'   => $mail->envelope()->subject,
             'preview'   => $mail->render(),
         ]);
@@ -66,19 +73,22 @@ class RaceVolunteerEmailController extends Controller
         );
     }
 
-    public function assignments(Race $race)
+    public function assignments(Request $request, Race $race)
     {
         $waiting = $race->raceVolunteers()->toEmail()->with(['application', 'role', 'race']);
-        $first   = $waiting->clone()->orderBy('created_at')->first();
-        $mail    = $first ? new RaceVolunteerPlaced($first, $first->emailed_at !== null) : null;
+        $people  = $waiting->clone()->orderBy('created_at')->limit(self::PER_CLICK)->get();
+        $shown   = $this->shown($request, $people);
+        $mail    = $shown ? new RaceVolunteerPlaced($shown, $shown->emailed_at !== null) : null;
 
         return view('admin.race_volunteers.email', [
             'race'      => $race,
             'heading'   => 'Send assignments',
-            'intro'     => 'Tells people their role, or that they are on the waitlist. It only goes to people who have not been told, or whose role changed.',
+            'intro'     => 'Tells people their role and times, or that they are on the waitlist. It only goes to people who have not been emailed yet, or whose role or times changed.',
             'count'     => $waiting->count(),
             'column'    => 'Role',
-            'people'    => $waiting->clone()->orderBy('created_at')->limit(self::PER_CLICK)->get()->map(fn ($v) => [$v->application->full_name, $v->role?->name ?? 'Waitlist']),
+            'people'    => $people->map(fn ($v) => [$v->id, $v->application->full_name, $v->role?->name ?? 'Waitlist']),
+            'shown'     => $shown?->id,
+            'to'        => $shown?->application->email,
             'noAccount' => 0,
             'action'    => route('admin.races.volunteers.assignments.send', $race),
             'blocked'   => null,
@@ -100,8 +110,8 @@ class RaceVolunteerEmailController extends Controller
                     return null;
                 }
 
-                $before = $volunteer->only(['emailed_status', 'emailed_role_id', 'emailed_at']);
-                $volunteer->forceFill(['emailed_status' => $volunteer->status, 'emailed_role_id' => $volunteer->volunteer_role_id, 'emailed_at' => now()])->save();
+                $before = $volunteer->only(['emailed_status', 'emailed_role_id', 'emailed_schedule', 'emailed_at']);
+                $volunteer->forceFill(['emailed_status' => $volunteer->status, 'emailed_role_id' => $volunteer->volunteer_role_id, 'emailed_schedule' => $volunteer->schedule, 'emailed_at' => now()])->save();
 
                 return [
                     fn () => Mail::to($volunteer->application->email)->send(new RaceVolunteerPlaced($volunteer, $before['emailed_at'] !== null)),
@@ -110,6 +120,12 @@ class RaceVolunteerEmailController extends Controller
             }),
             fn () => $race->raceVolunteers()->toEmail()->count(),
         );
+    }
+
+    /** The person whose email is previewed: the one clicked, or the first on the list. */
+    private function shown(Request $request, Collection $people): ?Model
+    {
+        return $people->firstWhere('id', $request->query('person')) ?? $people->first();
     }
 
     /** @param  callable  $claim  marks one person, then returns [send it, undo the mark], or null to skip them */

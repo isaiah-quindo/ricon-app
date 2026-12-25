@@ -12,14 +12,16 @@ class RaceVolunteer extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['volunteer_application_id', 'status', 'availability', 'note', 'volunteer_role_id'];
+    protected $fillable = ['volunteer_application_id', 'status', 'availability', 'note', 'volunteer_role_id', 'schedule'];
 
     protected $attributes = ['status' => 'offered'];
 
     protected $casts = [
         'status'         => Status::class,
         'availability'   => 'array', // ['2027-11-12' => ['morning', 'evening']]
+        'schedule'       => 'array', // the times they'll work, same shape. Build it with Race::volunteerSlots().
         'emailed_status' => Status::class,
+        'emailed_schedule' => 'array',
         'emailed_at'     => 'immutable_datetime',
     ];
 
@@ -36,12 +38,6 @@ class RaceVolunteer extends Model
     public function role()
     {
         return $this->belongsTo(VolunteerRole::class, 'volunteer_role_id');
-    }
-
-    /** The role their last email gave them. */
-    public function emailedRole()
-    {
-        return $this->belongsTo(VolunteerRole::class, 'emailed_role_id');
     }
 
     public function preferredRoles()
@@ -74,22 +70,23 @@ class RaceVolunteer extends Model
             ->orWhereColumn('emailed_status', '!=', 'status')
             ->orWhere(fn ($q) => $q->where('status', Status::Assigned)->where(fn ($q) => $q
                 ->whereNull('emailed_role_id')
-                ->orWhereColumn('emailed_role_id', '!=', 'volunteer_role_id'))));
+                ->orWhereColumn('emailed_role_id', '!=', 'volunteer_role_id')
+                ->orWhereRaw("coalesce(emailed_schedule, '') != coalesce(schedule, '')"))));
     }
 
     public function needsEmail(): bool
     {
         return in_array($this->status, [Status::Assigned, Status::Waitlisted])
             && (! $this->emailed_at || $this->emailed_status !== $this->status
-                || ($this->status === Status::Assigned && $this->emailed_role_id !== $this->volunteer_role_id));
+                || ($this->status === Status::Assigned && ($this->emailed_role_id !== $this->volunteer_role_id || $this->emailed_schedule !== $this->schedule)));
     }
 
     /** Adds them, or brings back someone who withdrew. Forgets the old role and what they were told. */
     public function startOver(array $attributes): void
     {
         $this->forceFill([
-            'status' => Status::Offered, 'volunteer_role_id' => null,
-            'emailed_status' => null, 'emailed_role_id' => null, 'emailed_at' => null,
+            'status' => Status::Offered, 'volunteer_role_id' => null, 'schedule' => null,
+            'emailed_status' => null, 'emailed_role_id' => null, 'emailed_schedule' => null, 'emailed_at' => null,
             ...$attributes,
         ])->save();
     }
@@ -103,9 +100,27 @@ class RaceVolunteer extends Model
     /** @return string[] ["Nov 12: Morning, Evening"] */
     public function availabilityLines(): array
     {
-        $times = config('volunteer.times');
+        return $this->lines($this->availability, 'M j');
+    }
 
-        return collect($this->availability)->sortKeys()->map(fn ($picked, $day) => CarbonImmutable::parse($day)->format('M j') . ': '
-            . implode(', ', array_map(fn ($time) => $times[$time][0] ?? $time, $picked)))->values()->all();
+    /** @return string[] ["Nov 12: Morning"], or with hours ["Friday, Nov 12: Morning (6 AM to 12 PM)"] */
+    public function scheduleLines(bool $hours = false): array
+    {
+        return $this->lines($this->schedule, $hours ? 'l, M j' : 'M j', $hours);
+    }
+
+    /** @return string[] ["2027-11-12 morning"], from 'schedule' or 'availability' */
+    public function slotKeys(string $field): array
+    {
+        return collect($this->$field)->flatMap(fn ($times, $day) => array_map(fn ($time) => "{$day} {$time}", $times))->values()->all();
+    }
+
+    private function lines(?array $slots, string $format, bool $hours = false): array
+    {
+        $times = config('volunteer.times');
+        $name  = fn ($time) => ($times[$time][0] ?? $time) . ($hours && isset($times[$time]) ? " ({$times[$time][1]})" : '');
+
+        return collect($slots)->sortKeys()->map(fn ($picked, $day) => CarbonImmutable::parse($day)->format($format) . ': '
+            . implode(', ', array_map($name, $picked)))->values()->all();
     }
 }

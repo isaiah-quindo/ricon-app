@@ -99,6 +99,16 @@ class Race extends Model
             : collect();
     }
 
+    /** Only this race's days and known times, always in the same order, so two schedules can be compared. */
+    public function volunteerSlots(array $picked): ?array
+    {
+        $times = array_keys(config('volunteer.times'));
+
+        return $this->volunteerDays()->map->toDateString()
+            ->mapWithKeys(fn ($day) => [$day => array_values(array_intersect($times, $picked[$day] ?? []))])
+            ->filter()->all() ?: null;
+    }
+
     /** Races the public can register for right now. */
     public function scopeRegistrationOpen($query)
     {
@@ -161,6 +171,19 @@ class Race extends Model
             $end->isSameMonth($start)       => $start->format('M j') . ' to ' . $end->format('j, Y'),
             $end->isSameYear($start)        => $start->format('M j') . ' to ' . $end->format('M j, Y'),
             default                         => $start->format('M j, Y') . ' to ' . $end->format('M j, Y'),
+        };
+    }
+
+    /** "In 12 days", "Tomorrow", "Happening now". Empty once the race is over. */
+    public function countdownLabel(): string
+    {
+        $today = CarbonImmutable::parse(now(self::TIMEZONE)->toDateString());
+        $days  = (int) $today->diffInDays(CarbonImmutable::parse($this->starts_on->toDateString()));
+
+        return match (true) {
+            $days > 1   => "In {$days} days",
+            $days === 1 => 'Tomorrow',
+            default     => ($this->ends_on ?? $this->starts_on)->toDateString() >= $today->toDateString() ? 'Happening now' : '',
         };
     }
 

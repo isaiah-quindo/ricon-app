@@ -52,6 +52,42 @@ class VolunteerReviewTest extends TestCase
         return rtrim("/admin/volunteer-applications/{$this->application->id}/{$action}", '/');
     }
 
+    public function test_approved_volunteers_get_an_id_that_is_never_reused(): void
+    {
+        $ben     = $this->makeApplication('Ben Cruz');
+        $approve = fn (VolunteerApplication $person) => $this->actingAs($this->admin)->post("/admin/volunteer-applications/{$person->id}/approve");
+        $reopen  = fn (VolunteerApplication $person) => $this->post("/admin/volunteer-applications/{$person->id}/reopen");
+        $code    = fn (VolunteerApplication $person) => $person->fresh()->volunteer_code;
+
+        $this->assertNull($code($this->application));
+        $approve($this->application);
+        $approve($ben);
+        $approve($ben);
+        $this->assertSame(['RV-0001', 'RV-0002'], [$code($this->application), $code($ben)]);
+
+        // Reopening keeps it, and nobody else gets it meanwhile.
+        $reopen($ben);
+        $approve($cara = $this->makeApplication('Cara Lim'));
+        $approve($ben);
+        $this->assertSame(['RV-0002', 'RV-0003'], [$code($ben), $code($cara)]);
+
+        // Declined later, then applied again: the number moves to the new application.
+        $reopen($ben);
+        $ben->fresh()->forceFill(['status' => 'declined'])->save();
+        $this->travel(1)->days();
+        $again = $ben->fresh()->replicate(['volunteer_number', 'reviewed_by', 'reviewed_at']);
+        $again->forceFill(['status' => 'received'])->save();
+        $approve($again);
+        $this->assertSame([null, 'RV-0002'], [$code($ben), $code($again)]);
+
+        foreach (['RV-0002', 'rv2'] as $term) {
+            $this->assertSame(['Ben Cruz'], $this->get(route('admin.volunteers.index', ['search' => $term]))->assertSee('RV-0002')->viewData('volunteers')->pluck('full_name')->all());
+        }
+        $this->assertStringContainsString('RV-0002,"Ben Cruz"', $this->get(route('admin.volunteers.export'))->streamedContent());
+        $this->assertSame('RV-12345', (new VolunteerApplication)->forceFill(['volunteer_number' => 12345])->volunteer_code);
+        $this->actingAs($again->user)->get(route('volunteer.dashboard'))->assertSeeInOrder(['Ben Cruz', 'RiCON volunteer', 'RV-0002']);
+    }
+
     public function test_approving_records_who_decided_and_emails(): void
     {
         $this->actingAs($this->admin)->post($this->url('approve'))->assertRedirect($this->url())->assertSessionHas('success');
@@ -75,7 +111,7 @@ class VolunteerReviewTest extends TestCase
         $this->actingAs($this->admin)->post($this->url('approve'));
 
         $this->actingAs($this->application->user)->get('/volunteer/dashboard')
-            ->assertSee('Approved volunteer')->assertSee('Volunteer for a race')->assertDontSee('Apply again');
+            ->assertSee('RiCON volunteer')->assertSee('Volunteer for a race')->assertDontSee('Apply again');
         $this->get('/volunteer/apply')->assertSee('already a RiCON volunteer')->assertDontSee('id="volForm"', false);
     }
 

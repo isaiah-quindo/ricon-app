@@ -31,9 +31,13 @@ $badgeList = function (?array $items) {
         {{-- Header card --}}
         <div class="bg-white rounded-xl border border-gray-200 p-6">
             <div class="flex items-start justify-between gap-4 mb-4">
+                <div class="flex items-center gap-4">
+                <x-avatar :user="$application->user" :name="$application->full_name" class="w-16 h-16 text-2xl" />
                 <div>
                     <h2 class="text-xl font-bold text-gray-900">{{ $application->full_name }}</h2>
+                    @if($application->volunteer_code)<p class="text-sm font-medium text-gray-700">{{ $application->volunteer_code }}</p>@endif
                     <p class="text-sm text-gray-500">{{ $application->email }}</p>
+                </div>
                 </div>
                 <span class="text-xs text-gray-400 whitespace-nowrap">
                     Submitted {{ $application->created_at->timezone('Asia/Manila')->format('M j, Y g:i A') }}

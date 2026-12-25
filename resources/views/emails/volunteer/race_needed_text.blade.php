@@ -6,7 +6,7 @@ Race dates: {!! $race->dateLabel() !!}{!! $race->location ? ', ' . $race->locati
 
 Tell us the roles you'd like and when you're free. We'll email you once we've planned the roles.
 
-Offer to help:
+Apply:
 {!! route('volunteer.offer.edit', $race) !!}
 
 Can't make it this time? You don't need to do anything.

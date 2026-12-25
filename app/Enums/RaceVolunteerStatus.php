@@ -2,7 +2,7 @@
 
 namespace App\Enums;
 
-/** Where someone who offered to help at a race stands. */
+/** Where someone who applied to help at a race stands. */
 enum RaceVolunteerStatus: string
 {
     case Offered = 'offered';

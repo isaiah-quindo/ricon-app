@@ -5,14 +5,14 @@
 @php
 $filtering = request()->anyFilled(['search', 'role', 'shirt_size']);
 $select = 'w-full rounded-lg border border-gray-200 bg-white text-sm text-gray-700 pl-3 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500';
-$head = 'px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap';
+$head = 'px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap';
 @endphp
 
 <form method="GET" action="{{ route('admin.volunteers.index') }}"
     class="bg-white rounded-xl border border-gray-200 p-4 mb-4 flex flex-wrap items-end gap-3">
     <div class="flex-1 min-w-48">
         <label for="search" class="block text-xs font-medium text-gray-500 mb-1.5">Search</label>
-        <input type="text" id="search" name="search" value="{{ request('search') }}" placeholder="Name, email or mobile"
+        <input type="text" id="search" name="search" value="{{ request('search') }}" placeholder="Name, email, mobile or ID"
             class="w-full rounded-lg border border-gray-200 bg-white text-sm text-gray-700 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
     </div>
     <div class="w-full sm:w-52">
@@ -51,7 +51,7 @@ $head = 'px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase track
         <table class="min-w-full divide-y divide-gray-100">
             <thead class="bg-gray-50">
                 <tr>
-                    @foreach(['Name', 'City / Province', 'Shirt', 'Interested in', 'Date approved', 'Actions'] as $column)
+                    @foreach(['ID', 'Name', 'City / Province', 'Shirt', 'Interested in', 'Date approved', 'Actions'] as $column)
                     <th class="{{ $head }}">{{ $column }}</th>
                     @endforeach
                 </tr>
@@ -59,22 +59,28 @@ $head = 'px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase track
             <tbody class="divide-y divide-gray-100 text-sm text-gray-700">
                 @forelse($volunteers as $volunteer)
                 <tr class="hover:bg-gray-50 transition-colors">
-                    <td class="px-5 py-4">
+                    <td class="px-4 py-4 whitespace-nowrap font-medium text-gray-900">{{ $volunteer->volunteer_code }}</td>
+                    <td class="px-4 py-4">
+                        <div class="flex items-center gap-3">
+                        <x-avatar :user="$volunteer->user" :name="$volunteer->full_name" class="w-10 h-10 text-sm" />
+                        <div>
                         <p class="font-semibold text-gray-900">{{ $volunteer->full_name }}</p>
-                        <a href="mailto:{{ $volunteer->email }}" class="text-xs text-gray-500 hover:text-indigo-600 hover:underline">{{ $volunteer->email }}</a>
+                        <a href="mailto:{{ $volunteer->email }}" class="block max-w-52 [overflow-wrap:anywhere] text-xs text-gray-500 hover:text-indigo-600 hover:underline">{{ $volunteer->email }}</a>
+                        </div>
+                        </div>
                     </td>
-                    <td class="px-5 py-4">{{ $volunteer->city_province }}</td>
-                    <td class="px-5 py-4">{{ $volunteer->shirt_size }}</td>
-                    <td class="px-5 py-4 min-w-48">{{ implode(', ', $volunteer->roleNames()) }}</td>
-                    <td class="px-5 py-4 whitespace-nowrap">{{ $volunteer->reviewed_at?->timezone('Asia/Manila')->format('M j, Y') }}</td>
-                    <td class="px-5 py-4 text-right">
+                    <td class="px-4 py-4">{{ $volunteer->city_province }}</td>
+                    <td class="px-4 py-4">{{ $volunteer->shirt_size }}</td>
+                    <td class="px-4 py-4 min-w-48">{{ implode(', ', $volunteer->roleNames()) }}</td>
+                    <td class="px-4 py-4 whitespace-nowrap">{{ $volunteer->reviewed_at?->timezone('Asia/Manila')->format('M j, Y') }}</td>
+                    <td class="px-4 py-4 text-right">
                         <a href="{{ route('admin.volunteer-applications.show', [$volunteer, 'from' => 'volunteers']) }}"
-                            class="inline-flex items-center px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors whitespace-nowrap">View Application</a>
+                            class="inline-flex items-center px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors whitespace-nowrap" aria-label="View application from {{ $volunteer->full_name }}">View</a>
                     </td>
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="6" class="px-5 py-12 text-center text-gray-500">
+                    <td colspan="7" class="px-5 py-12 text-center text-gray-500">
                         @if($total)
                         No volunteers match these filters.
                         @else

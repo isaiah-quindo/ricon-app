@@ -14,7 +14,7 @@ enum VolunteerApplicationStatus: string
     {
         return match ($this) {
             self::Received => 'Under review',
-            self::Approved => 'Approved volunteer',
+            self::Approved => 'RiCON volunteer',
             self::Declined => 'Not this time',
         };
     }

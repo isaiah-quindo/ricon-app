@@ -23,15 +23,17 @@ $now = min($count, $perClick);
         <p class="text-sm text-gray-900 font-medium">There's nobody to email right now.</p>
         @else
         <p class="text-sm font-medium text-gray-900 mb-2">{{ $count === 1 ? '1 person' : "{$count} people" }} will get this{{ $count > $perClick ? ", {$perClick} at a time" : '' }}:</p>
+        <p class="text-sm text-gray-600 -mt-1 mb-2">Click a name to preview their email.</p>
         <div class="max-h-80 overflow-y-auto border border-gray-200 rounded-lg mb-5">
             <table class="w-full text-sm text-left">
                 <thead class="sticky top-0 bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                     <tr><th class="px-3 py-2">Name</th><th class="px-3 py-2">{{ $column }}</th></tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
-                    @foreach($people as [$name, $detail])
-                    <tr class="align-top">
-                        <td class="px-3 py-2 font-medium text-gray-900">{{ $name }}</td>
+                    @foreach($people as [$id, $name, $detail])
+                    <tr class="align-top has-[[aria-current]]:bg-indigo-50">
+                        <td class="px-3 py-2 font-medium"><a href="{{ request()->fullUrlWithQuery(['person' => $id]) }}" data-person @if($id === $shown) aria-current="true" @endif
+                            title="Preview this email" class="text-gray-900 hover:text-indigo-600 hover:underline aria-[current]:text-indigo-700">{{ $name }}</a></td>
                         <td class="px-3 py-2 text-gray-600 [overflow-wrap:anywhere]">{{ $detail }}</td>
                     </tr>
                     @endforeach
@@ -45,15 +47,46 @@ $now = min($count, $perClick);
         @endif
 
         @if($noAccount)
-        <p class="text-sm text-gray-600 mt-5 pt-4 border-t border-gray-100">{{ $noAccount === 1 ? '1 approved volunteer has' : "{$noAccount} approved volunteers have" }} no account, so they can't offer online and won't get this. You can add them yourself with Add Volunteer.</p>
+        <p class="text-sm text-gray-600 mt-5 pt-4 border-t border-gray-100">{{ $noAccount === 1 ? '1 approved volunteer has' : "{$noAccount} approved volunteers have" }} no account, so they can't apply online and won't get this. You can add them yourself with Add Volunteer.</p>
         @endif
     </div>
 
     @if($preview)
-    <div class="lg:col-span-2 bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <p class="px-5 py-3 border-b border-gray-100 text-sm"><span class="text-gray-500">Subject:</span> <span class="font-medium text-gray-800">{{ $subject }}</span></p>
+    <div id="preview" class="lg:col-span-2 bg-white rounded-xl border border-gray-200 overflow-hidden scroll-mt-20" aria-live="polite">
+        <div class="px-5 py-3 border-b border-gray-100 text-sm space-y-1">
+            @if($to)<p class="break-words"><span class="text-gray-500">To:</span> <span class="font-medium text-gray-800">{{ $to }}</span></p>@endif
+            <p><span class="text-gray-500">Subject:</span> <span class="font-medium text-gray-800">{{ $subject }}</span></p>
+        </div>
         <iframe title="Email preview" sandbox="" srcdoc="{{ $preview }}" class="w-full h-[680px]"></iframe>
     </div>
     @endif
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    // Swaps only the preview, so the list keeps its place. Without this, the links reload the page.
+    let latest = 0;
+    document.addEventListener('click', async (event) => {
+        const link = event.target.closest('[data-person]');
+        if (! link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        const mine = ++latest;
+        try {
+            const res = await fetch(link.href);
+            if (! res.ok || res.redirected) throw new Error();
+            const page = new DOMParser().parseFromString(await res.text(), 'text/html');
+            if (mine !== latest) return;
+            // They may have withdrawn or been emailed since. Reload to get the new list.
+            if (page.querySelector('[data-person][aria-current]')?.href !== link.href) throw new Error();
+            const preview = document.getElementById('preview');
+            preview.replaceChildren(...page.getElementById('preview').children);
+            document.querySelectorAll('[data-person]').forEach((el) => el.toggleAttribute('aria-current', el === link));
+            history.replaceState(null, '', link.href);
+            if (matchMedia('(max-width: 1023px)').matches) preview.scrollIntoView({ behavior: 'smooth' });
+        } catch (e) {
+            if (mine === latest) location = link.href;
+        }
+    });
+</script>
+@endpush

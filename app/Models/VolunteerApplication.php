@@ -76,6 +76,33 @@ class VolunteerApplication extends Model
         return $this->belongsTo(User::class, 'reviewed_by');
     }
 
+    /** RV-0001, or null until they're approved. */
+    public function getVolunteerCodeAttribute(): ?string
+    {
+        return $this->volunteer_number ? sprintf('RV-%04d', $this->volunteer_number) : null;
+    }
+
+    /** Gives them the next number, once. Must run inside a transaction. Doesn't save. */
+    public function assignVolunteerNumber(): void
+    {
+        if ($this->volunteer_number) {
+            return;
+        }
+
+        // Everyone waits on the same row (the first volunteer's), so two approvals can't take the same number.
+        static::whereNotNull('volunteer_number')->orderBy('volunteer_number')->lockForUpdate()->first();
+
+        // Someone who was a volunteer before and applied again keeps their old number.
+        $before = static::whereNotNull('volunteer_number')->where('status', '!=', VolunteerApplicationStatus::Approved)
+            ->where(fn ($q) => $q->whereRaw('lower(email) = ?', [strtolower($this->email)])
+                ->when($this->user_id, fn ($q, $id) => $q->orWhere('user_id', $id)))
+            ->orderBy('volunteer_number')->first();
+        $number = $before?->volunteer_number ?? static::max('volunteer_number') + 1;
+        $before?->forceFill(['volunteer_number' => null])->save();
+
+        $this->volunteer_number = $number;
+    }
+
     /** Still waiting on a decision. */
     public function isOpen(): bool
     {
@@ -119,7 +146,16 @@ class VolunteerApplication extends Model
     {
         return $query->where(function ($q) use ($term) {
             $q->whereLike('full_name', "%{$term}%")
-              ->orWhereLike('email', "%{$term}%");
+              ->orWhereLike('email', "%{$term}%")
+              ->orWhere(fn ($q) => $q->volunteerCode($term));
         });
+    }
+
+    /** Matches a typed volunteer ID: RV-0001, rv1. Anything else matches nobody. */
+    public function scopeVolunteerCode($query, string $term)
+    {
+        return preg_match('/^rv-?0*([1-9]\d{0,8})$/i', trim($term), $match)
+            ? $query->where('volunteer_number', (int) $match[1])
+            : $query->whereRaw('1 = 0');
     }
 }

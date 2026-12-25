@@ -1,6 +1,6 @@
 THANK YOU FOR APPLYING
 
-Hi {!! $application->full_name !!}, thank you for offering your time to RiCON. We can't add you to our volunteer crew this time.
+Hi {!! $application->full_name !!}, thank you for applying to volunteer with RiCON. We can't add you to our volunteer crew this time.
 
 @if($application->decision_note)
 {!! $application->decision_note !!}

@@ -32,11 +32,7 @@ class StoreVolunteerApplicationRequest extends FormRequest
             'password'  => ['required', 'confirmed', Password::defaults()],
         ];
 
-        return $account + [
-            'mobile_number'   => ['required', 'string', 'min:7', 'max:50'],
-            'city_province'   => ['required', 'string', 'max:255'],
-            'shirt_size'      => ['required', $this->option('shirt_size')],
-
+        return $account + self::detailRules() + [
             'running_experience'          => ['required', 'array', 'min:1'],
             'running_experience.*'        => [$this->option('running_experience')],
             'years_running'               => ['required', $this->option('years_running')],
@@ -52,12 +48,22 @@ class StoreVolunteerApplicationRequest extends FormRequest
             'physical_readiness'          => ['nullable', 'array'],
             'physical_readiness.*'        => [$this->option('physical_readiness')],
 
-            'preferred_roles'   => ['required', 'array', 'min:1', 'max:' . config('volunteer.max_preferred_roles')],
-            'preferred_roles.*' => ['uuid', 'distinct', Rule::exists('volunteer_roles', 'id')->where('is_active', true)],
             'motivation'        => ['required', 'string', 'max:600'],
             'contribution'      => ['nullable', 'string', 'max:400'],
             'heard_from'        => ['required', $this->option('heard_from')],
             'placement_notes'   => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /** The answers a volunteer can change later on their own page. */
+    public static function detailRules(): array
+    {
+        return [
+            'mobile_number'     => ['required', 'string', 'min:7', 'max:50'],
+            'city_province'     => ['required', 'string', 'max:255'],
+            'shirt_size'        => ['required', Rule::in(config('volunteer.options.shirt_size'))],
+            'preferred_roles'   => ['required', 'array', 'min:1', 'max:' . config('volunteer.max_preferred_roles')],
+            'preferred_roles.*' => ['uuid', 'distinct', Rule::exists('volunteer_roles', 'id')->where('is_active', true)],
         ];
     }
 

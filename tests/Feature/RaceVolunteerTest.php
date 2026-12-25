@@ -13,7 +13,9 @@ use App\Models\User;
 use App\Models\VolunteerApplication;
 use App\Models\VolunteerRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class RaceVolunteerTest extends TestCase
@@ -66,9 +68,9 @@ class RaceVolunteerTest extends TestCase
         ]);
     }
 
-    private function assign(RaceVolunteer $volunteer, ?string $role)
+    private function assign(RaceVolunteer $volunteer, ?string $role, array $schedule = ['2027-05-01' => ['morning']])
     {
-        return $this->actingAs($this->admin)->patch(route('admin.races.volunteers.update', [$volunteer->race_id, $volunteer]), ['role' => $role]);
+        return $this->actingAs($this->admin)->patch(route('admin.races.volunteers.update', [$volunteer->race_id, $volunteer]), ['role' => $role, 'schedule' => $schedule]);
     }
 
     private function send()
@@ -176,7 +178,7 @@ class RaceVolunteerTest extends TestCase
     public function test_an_approved_volunteer_offers_changes_and_withdraws(): void
     {
         $ana = $this->person('Ana');
-        $this->actingAs($ana->user)->get(route('volunteer.dashboard'))->assertSee('Pulag Sky Race')->assertSee('Offer to Help');
+        $this->actingAs($ana->user)->get(route('volunteer.dashboard'))->assertSee('Pulag Sky Race')->assertSee(route('volunteer.offer.edit', $this->race));
         $this->get(route('volunteer.offer.edit', $this->race))->assertOk()->assertSee('Sweepers')->assertSee('Friday, April 30')->assertDontSee('Forerunner');
 
         $this->offer($ana, ['note' => 'I have a car'])->assertRedirect(route('volunteer.dashboard'))->assertSessionHas('success');
@@ -185,7 +187,7 @@ class RaceVolunteerTest extends TestCase
         $offer = RaceVolunteer::sole();
         $this->assertSame(['Course Marshal'], $offer->preferredRoles->pluck('name')->all());
         $this->assertSame(['Apr 30: Morning', 'May 1: Morning, Evening'], $offer->availabilityLines());
-        $this->get(route('volunteer.dashboard'))->assertSee('Offer sent')->assertSee('Change my offer');
+        $this->get(route('volunteer.dashboard'))->assertSee('Applied')->assertSee('Change my application');
 
         $this->delete(route('volunteer.offer.withdraw', $this->race))->assertSessionHas('success');
         $this->assertSame(Status::Withdrawn, $offer->fresh()->status);
@@ -223,9 +225,124 @@ class RaceVolunteerTest extends TestCase
         $this->assertSame(0, RaceVolunteer::count());
     }
 
+    // ------------------------------------------------------------ their own page
+
+    public function test_their_page_separates_their_races_open_races_and_past_ones(): void
+    {
+        $ana = $this->person('Ana');
+        $this->offer($ana);
+        $this->raceNeedingHelp('Needs Help');
+        foreach (['Had A Role' => Status::Assigned, 'Never Placed' => Status::Offered] as $name => $status) {
+            $past = $this->raceNeedingHelp($name);
+            $past->update(['starts_on' => '2027-01-02', 'volunteers_from' => '2027-01-01', 'volunteers_until' => '2027-01-02']);
+            $past->raceVolunteers()->make()->forceFill(['volunteer_application_id' => $ana->id, 'status' => $status, 'volunteer_role_id' => $status === Status::Assigned ? $this->sweepers->id : null])->save();
+        }
+
+        $this->get(route('volunteer.dashboard'))->assertOk()->assertDontSee('Never Placed')
+            ->assertSeeInOrder(['Your races', 'Pulag Sky Race', 'In 61 days', 'Applied', 'Volunteer for a race', 'Needs Help', 'Apply', 'Past races', 'Had A Role', 'Sweepers']);
+    }
+
+    public function test_approved_volunteers_get_a_membership_card(): void
+    {
+        foreach (['Carla Dela Cruz' => 'CC', 'ñino' => 'Ñ', '  Ana  Reyes ' => 'AR', '' => ''] as $name => $initials) {
+            $this->assertSame($initials, (new User(['name' => $name]))->initials());
+        }
+
+        $carla = $this->person('Carla Dela Cruz');
+        $carla->forceFill(['volunteer_number' => 7, 'reviewed_at' => '2027-02-28 17:00:00'])->save(); // March 1 in Manila
+        $this->actingAs($carla->user)->get(route('volunteer.dashboard'))->assertOk()
+            ->assertSeeInOrder(['data-membership-card="member"', '>CC<', 'Carla Dela Cruz', 'RV-0007', 'Volunteer since', 'Mar 1, 2027', 'Edit My Details'], false);
+
+        // Reopened: they keep their number, but the waiting card never shows it.
+        $carla->forceFill(['status' => 'received'])->save();
+        $this->get(route('volunteer.dashboard'))->assertOk()->assertDontSee('RV-0007')->assertDontSee('data-membership-card="member"', false)
+            ->assertSeeInOrder(['data-membership-card="pending"', 'Under review', 'Carla Dela Cruz', 'After approval', 'Applied'], false);
+        $this->actingAs($this->person('Declined', 'declined')->user)->get(route('volunteer.dashboard'))->assertOk()->assertDontSee('data-membership-card', false);
+    }
+
+    public function test_each_account_keeps_one_of_20_avatar_colors(): void
+    {
+        $color = fn (int $id) => (new User)->forceFill(['id' => $id])->avatarColor();
+        $this->assertCount(20, array_unique(array_map($color, range(1, 20))));
+        // Fixed here on purpose: these must never change for people who already have them.
+        $this->assertSame(['#c2410c', '#1d4ed8', '#1e3a8a', '#c2410c'], [$color(1), $color(2), $color(20), $color(21)]);
+
+        $ana = $this->person('Ana')->user;
+        $before = $ana->avatarColor();
+        $ana->update(['name' => 'Someone Else', 'email' => 'new@example.com']);
+        $this->assertSame($before, $ana->fresh()->avatarColor());
+        $this->actingAs($ana)->get(route('volunteer.dashboard'))->assertSee("background-color: {$before}", false);
+    }
+
+    public function test_volunteers_can_add_change_and_remove_a_photo_only_they_and_admins_see(): void
+    {
+        $this->assertSame('s3', $name = config('volunteer.photo_disk')); // only local development differs
+        $disk = Storage::fake($name);
+        $this->admin->forceFill(['email_verified_at' => null])->save();
+        $ana  = $this->person('Ana')->user;
+        $save = fn ($file) => $this->put(route('volunteer.photo.update'), ['photo' => $file]);
+        $this->actingAs($ana);
+
+        $save(UploadedFile::fake()->create('cv.pdf', 10, 'application/pdf'))->assertSessionHasErrors('photo');
+        $save(UploadedFile::fake()->createWithContent('page.jpg', '<script>alert(1)</script>'))->assertSessionHasErrors('photo');
+        $save(UploadedFile::fake()->image('big.jpg')->size(3000))->assertSessionHasErrors('photo');
+        $this->assertNull($ana->fresh()->avatarUrl());
+
+        $save(UploadedFile::fake()->image('me.jpg', 480, 480))->assertSessionHasNoErrors();
+        $this->get(route('volunteer.details.edit'))->assertSee('Your photo is saved.');
+        $first = $ana->fresh()->avatar_path;
+        $save(UploadedFile::fake()->image('me.png', 480, 480))->assertSessionHasNoErrors();
+        $second = $ana->fresh()->avatar_path;
+        $disk->assertMissing($first)->assertExists($second);
+        $url = $ana->fresh()->avatarUrl();
+
+        $this->actingAs($ana->fresh())->get(route('volunteer.dashboard'))->assertSee($url, false);
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->actingAs($this->person('Ben')->user)->get($url)->assertNotFound();
+        $this->actingAs($this->admin)->get($url)->assertOk();
+        $this->get(route('admin.volunteers.index'))->assertSee($url, false);
+
+        // A photo that can't be stored keeps the old one.
+        config(['filesystems.disks.broken' => ['driver' => 'local', 'root' => __FILE__], 'volunteer.photo_disk' => 'broken']);
+        $this->actingAs($ana->fresh());
+        $save(UploadedFile::fake()->image('new.jpg'))->assertSessionHasErrors('photo');
+        $this->assertSame($second, $ana->fresh()->avatar_path);
+        config(['volunteer.photo_disk' => $name]);
+
+        $this->delete(route('volunteer.photo.destroy'))->assertSessionHas('success');
+        $disk->assertMissing($second);
+        $this->assertNull($ana->fresh()->avatar_path);
+
+        $this->actingAs($this->person('Declined', 'declined')->user);
+        $save(UploadedFile::fake()->image('me.jpg'))->assertNotFound();
+        auth()->logout();
+        $this->get($url)->assertRedirect(route('login'));
+    }
+
+    public function test_volunteers_keep_their_own_details_up_to_date(): void
+    {
+        $ana  = $this->person('Ana');
+        $ben  = $this->person('Ben');
+        $data = ['mobile_number' => '09998887777', 'city_province' => 'Itogon', 'shirt_size' => 'XL', 'preferred_roles' => [$this->marshals->id]];
+        $save = fn (array $changes = []) => $this->put(route('volunteer.details.update'), [...$data, ...$changes]);
+        $this->actingAs($ana->user);
+
+        $this->get(route('volunteer.details.edit'))->assertOk()->assertSee('ana@example.com')->assertSee('09171234567')->assertDontSee('maxlength="3"', false);
+        $save(['shirt_size' => 'Huge'])->assertSessionHasErrors('shirt_size');
+        $save(['preferred_roles' => VolunteerRole::limit(4)->pluck('id')->all()])->assertSessionHasErrors('preferred_roles');
+        $save(['full_name' => 'Someone Else', 'status' => 'declined'])->assertRedirect(route('volunteer.dashboard'))->assertSessionHas('success');
+
+        $ana->refresh();
+        $this->assertSame(['Ana', 'Itogon', 'XL', 'approved', ['Course Marshal']], [$ana->full_name, $ana->city_province, $ana->shirt_size, $ana->status->value, $ana->roleNames()]);
+        $this->assertSame('Baguio City', $ben->fresh()->city_province);
+
+        $this->actingAs($this->person('Declined', 'declined')->user)->get(route('volunteer.details.edit'))->assertNotFound();
+        $this->actingAs($this->admin)->get(route('volunteer.details.edit'))->assertNotFound();
+    }
+
     // ------------------------------------------------------------ assigning
 
-    public function test_volunteers_only_see_their_role_once_it_is_sent(): void
+    public function test_volunteers_see_their_role_as_soon_as_it_is_saved(): void
     {
         $ana = $this->person('Ana');
         $this->offer($ana);
@@ -234,13 +351,58 @@ class RaceVolunteerTest extends TestCase
         $this->assign($volunteer, $this->marshals->id)->assertSessionHas('success');
         Mail::assertNothingSent();
         session()->forget('success'); // the admin's own message, from the session these tests share
-        $this->actingAs($ana->user)->get(route('volunteer.dashboard'))->assertSee('Offer sent')->assertDontSee('Course Marshal')->assertDontSee('Change my offer');
+        $this->actingAs($ana->user)->get(route('volunteer.dashboard'))->assertSeeInOrder(['Assigned', 'Your role', 'Course Marshal'])->assertDontSee('Change my application');
         $this->offer($ana)->assertSessionHasErrors('roles');
+
+        $this->actingAs($this->admin);
+        $this->assign($volunteer, 'waitlist');
+        $this->actingAs($ana->user)->get(route('volunteer.dashboard'))->assertSee('On the waitlist')->assertDontSee('Your role');
+        $this->actingAs($this->admin);
+        $this->assign($volunteer, $this->marshals->id);
+        Mail::assertNothingSent();
 
         $this->actingAs($this->admin)->get(route('admin.races.volunteers.assignments', $this->race))->assertOk()->assertSeeInOrder(['1 person will get this', 'Ana', 'Course Marshal']);
         $this->send()->assertSessionHas('success', 'Sent 1 email.');
         Mail::assertSent(RaceVolunteerPlaced::class, fn ($mail) => $mail->hasTo('ana@example.com') && $mail->envelope()->subject === 'Your volunteer role for Pulag Sky Race');
         $this->actingAs($ana->user)->get(route('volunteer.dashboard'))->assertSee('Assigned')->assertSee('Course Marshal');
+    }
+
+    public function test_an_admin_confirms_which_times_they_work(): void
+    {
+        $ana = $this->person('Ana');
+        $this->offer($ana);
+        $this->offer($this->person('Ben'));
+        [$first, $second] = RaceVolunteer::orderBy('created_at')->orderBy('id')->get()->sortBy('application.full_name')->values()->all();
+
+        $this->assign($first, $this->sweepers->id, [])->assertSessionHasErrors('schedule');
+        $this->assign($first, $this->sweepers->id, ['2027-06-01' => ['morning']])->assertSessionHasErrors('schedule');
+        $this->assign($first, $this->sweepers->id, ['2027-05-01' => ['noon']])->assertSessionHasErrors('schedule.2027-05-01.0');
+        $this->assertSame(Status::Offered, $first->fresh()->status);
+
+        // Any order in, always the same order out.
+        $this->assign($first, $this->sweepers->id, ['2027-05-01' => ['evening', 'morning'], '2027-04-30' => ['morning']])->assertSessionHasNoErrors();
+        $this->assign($second, $this->sweepers->id, ['2027-05-01' => ['evening']]);
+        $this->assertSame(['Apr 30: Morning', 'May 1: Morning, Evening'], $first->fresh()->scheduleLines());
+
+        $index = fn (array $query = []) => $this->get(route('admin.races.volunteers.index', [$this->race, ...$query]))->assertOk();
+        $this->assertEquals(['2027-04-30 morning' => 1, '2027-05-01 morning' => 1, '2027-05-01 evening' => 2], $index()->viewData('slotCounts')[$this->sweepers->id]);
+        $this->assertSame(['Ana'], $index(['works' => '2027-04-30'])->viewData('volunteers')->pluck('application.full_name')->all());
+        $this->assertStringContainsString('"Apr 30: Morning; May 1: Morning, Evening"', $this->get(route('admin.races.volunteers.export', $this->race))->streamedContent());
+
+        // Their page, the email, and a new email only when the times really change.
+        $this->send()->assertSessionHas('success', 'Sent 2 emails.');
+        $this->assign($first, $this->sweepers->id, ['2027-04-30' => ['morning'], '2027-05-01' => ['morning', 'evening']]);
+        $this->assertSame([0, false], [RaceVolunteer::toEmail()->count(), $first->fresh()->needsEmail()]);
+        $this->assign($first, $this->sweepers->id, ['2027-05-01' => ['morning']]);
+        $this->assertSame([1, true], [RaceVolunteer::toEmail()->count(), $first->fresh()->needsEmail()]);
+        (new RaceVolunteerPlaced($first->fresh(), true))->assertSeeInHtml('Saturday, May 1: Morning (6 AM to 12 PM)')->assertSeeInText('Saturday, May 1: Morning (6 AM to 12 PM)')->assertDontSeeInHtml('place and times');
+        $this->actingAs($ana->user)->get(route('volunteer.dashboard'))->assertSee('Saturday, May 1: Morning (6 AM to 12 PM)')->assertDontSee('When you can help');
+
+        // A day people work on can't be taken away, and the waitlist has no times.
+        $days = ['volunteers_from' => '2027-04-30', 'volunteers_until' => '2027-04-30', 'needed' => [$this->sweepers->id => 1]];
+        $this->actingAs($this->admin)->put(route('admin.races.volunteers.setup.update', $this->race), $days)->assertSessionHasErrors('volunteers_from');
+        $this->assign($first, 'waitlist');
+        $this->assertNull($first->fresh()->schedule);
     }
 
     public function test_assignments_go_only_to_people_with_news(): void
@@ -261,7 +423,30 @@ class RaceVolunteerTest extends TestCase
         $this->assign($ana, $this->marshals->id);
         $this->send();
         Mail::assertSentCount(3);
-        Mail::assertSent(RaceVolunteerPlaced::class, fn ($mail) => $mail->envelope()->subject === 'Your volunteer role for Pulag Sky Race changed');
+        Mail::assertSent(RaceVolunteerPlaced::class, fn ($mail) => $mail->envelope()->subject === 'Your volunteer assignment for Pulag Sky Race changed');
+    }
+
+    public function test_each_persons_email_can_be_previewed(): void
+    {
+        foreach (['Ana', 'Ben'] as $name) {
+            $this->offer($this->person($name));
+        }
+        $volunteers = RaceVolunteer::with('application')->get()->keyBy('application.full_name');
+        $this->assign($volunteers['Ana'], $this->sweepers->id);
+        $this->assign($volunteers['Ben'], 'waitlist');
+        $this->person('Cara');
+        $dina = $this->person('Dina');
+
+        $placed = route('admin.races.volunteers.assignments', $this->race);
+        $this->get("{$placed}?person={$volunteers['Ben']->id}")->assertOk()->assertViewHas('to', 'ben@example.com')->assertSee("You're on the volunteer waitlist for");
+        $this->get("{$placed}?person={$volunteers['Ana']->id}")->assertViewHas('to', 'ana@example.com')->assertViewHas('subject', 'Your volunteer role for Pulag Sky Race');
+        $this->get("{$placed}?person=nonsense")->assertOk()->assertSee('Your volunteer role for');
+
+        $needed = route('admin.races.volunteers.invite', $this->race);
+        $this->get($needed)->assertViewHas('to', 'cara@example.com');
+        $response = $this->get("{$needed}?person={$dina->id}")->assertViewHas('to', 'dina@example.com');
+        $this->assertStringContainsString('Hi Dina', $response->viewData('preview'));
+        Mail::assertNothingSent();
     }
 
     public function test_a_failed_email_can_be_sent_again(): void
@@ -304,16 +489,17 @@ class RaceVolunteerTest extends TestCase
         $this->offer($this->person('Ana'));
         $other = $this->raceNeedingHelp('Other');
 
-        $this->actingAs($this->admin)->patch(route('admin.races.volunteers.update', [$other, RaceVolunteer::sole()]), ['role' => $this->sweepers->id])->assertNotFound();
+        $this->actingAs($this->admin)->patch(route('admin.races.volunteers.update', [$other, RaceVolunteer::sole()]), ['role' => $this->sweepers->id, 'schedule' => ['2027-05-01' => ['morning']]])->assertNotFound();
         $this->assign(RaceVolunteer::sole(), VolunteerRole::where('name', 'Forerunner')->value('id'))->assertSessionHasErrors('role');
     }
 
     public function test_an_admin_can_add_someone_without_an_account(): void
     {
         $old = $this->person('Old Form', account: false);
-        $add = fn (string $id) => $this->actingAs($this->admin)->post(route('admin.races.volunteers.store', $this->race), ['volunteer' => $id, 'role' => $this->sweepers->id]);
+        $add = fn (string $id) => $this->actingAs($this->admin)->post(route('admin.races.volunteers.store', $this->race), ['volunteer' => $id]);
 
-        $add($old->id)->assertSessionHas('success');
+        $add($old->id)->assertSessionHas('success')->assertSessionHas('assign');
+        $this->assign(RaceVolunteer::sole(), $this->sweepers->id)->assertSessionHas('success');
         $add($old->id)->assertSessionHasErrors('volunteer');
         $add($this->person('Waiting', 'received')->id)->assertSessionHasErrors('volunteer');
         $this->assertSame(Status::Assigned, RaceVolunteer::sole()->status);
@@ -378,7 +564,7 @@ class RaceVolunteerTest extends TestCase
         (new RaceVolunteersNeeded($this->race, $ana))->assertSeeInHtml('We need volunteers for Pulag Sky Race')->assertSeeInText(route('volunteer.offer.edit', $this->race));
         (new RaceVolunteerPlaced($volunteer))->assertSeeInHtml('All roles are filled for now')->assertSeeInText('on the waitlist');
         $volunteer->update(['status' => Status::Assigned, 'volunteer_role_id' => $this->sweepers->id]);
-        (new RaceVolunteerPlaced($volunteer->fresh(), true))->assertSeeInHtml('Your role: Sweepers')->assertSeeInText('changed. This is your new one.');
+        (new RaceVolunteerPlaced($volunteer->fresh(), true))->assertSeeInHtml('Your role: Sweepers')->assertSeeInText('changed. This is the new one.');
     }
 
     // ------------------------------------------------------------ everything around it

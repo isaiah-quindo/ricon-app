@@ -10,7 +10,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-/** Tells an approved volunteer they can offer to help at a race. */
+/** Tells an approved volunteer they can apply to help at a race. */
 class RaceVolunteersNeeded extends Mailable
 {
     use Queueable, SerializesModels;

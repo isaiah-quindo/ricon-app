@@ -9,6 +9,9 @@ return [
 
     'max_preferred_roles' => 3,
 
+    // Where profile photos are kept: S3, or this computer during local development.
+    'photo_disk' => env('VOLUNTEER_PHOTO_DISK', env('APP_ENV') === 'local' ? 'local' : 's3'),
+
     // When someone can help at a race: name, hours.
     'times' => [
         'overnight' => ['Overnight', '12 AM to 6 AM'],

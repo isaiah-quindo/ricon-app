@@ -28,10 +28,11 @@ class VolunteerController extends Controller
         return response()->streamDownload(function () use ($volunteers) {
             $handle = fopen('php://output', 'w');
 
-            fputcsv($handle, ['full_name', 'mobile_number', 'email', 'city_province', 'shirt_size', 'interested_in', 'volunteer_since']);
+            fputcsv($handle, ['volunteer_id', 'full_name', 'mobile_number', 'email', 'city_province', 'shirt_size', 'interested_in', 'volunteer_since']);
 
             foreach ($volunteers as $volunteer) {
                 fputcsv($handle, [
+                    $volunteer->volunteer_code,
                     $volunteer->full_name,
                     $volunteer->mobile_number,
                     $volunteer->email,
@@ -51,11 +52,12 @@ class VolunteerController extends Controller
         $filter = fn (string $key) => is_string($request->query($key)) ? $request->query($key) : null;
 
         return VolunteerApplication::approved()
-            ->with('preferredRoles')
+            ->with(['preferredRoles', 'user'])
             ->when($filter('search'), fn ($q, $term) => $q->where(fn ($q) => $q
                 ->whereLike('full_name', "%{$term}%")
                 ->orWhereLike('email', "%{$term}%")
-                ->orWhereLike('mobile_number', "%{$term}%")))
+                ->orWhereLike('mobile_number', "%{$term}%")
+                ->orWhere(fn ($q) => $q->volunteerCode($term))))
             // Older applications stored one role as text.
             ->when($filter('role'), fn ($q, $role) => $q->where(fn ($q) => $q
                 ->whereHas('preferredRoles', fn ($q) => $q->where('name', $role))
