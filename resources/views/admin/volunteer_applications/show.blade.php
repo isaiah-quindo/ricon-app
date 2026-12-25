@@ -30,7 +30,7 @@ $badgeList = function (?array $items) {
 
         {{-- Header card --}}
         <div class="bg-white rounded-xl border border-gray-200 p-6">
-            <div class="flex items-start justify-between gap-4 mb-4">
+            <div class="flex flex-wrap items-start justify-between gap-4 mb-4">
                 <div class="flex items-center gap-4">
                 <x-avatar :user="$application->user" :name="$application->full_name" class="w-16 h-16 text-2xl" />
                 <div>
@@ -53,9 +53,24 @@ $badgeList = function (?array $items) {
                     <p class="text-xs text-gray-400 mb-0.5">City / Province</p>
                     <p class="text-sm font-medium text-gray-800">{{ $application->city_province }}</p>
                 </div>
-                <div>
+                @php($small = 'px-3 py-1.5 border text-xs font-medium rounded-lg shadow-sm transition-colors')
+                <div x-data="{ editing: false }">
                     <p class="text-xs text-gray-400 mb-0.5">Shirt Size</p>
-                    <p class="text-sm font-medium text-gray-800">{{ $application->shirt_size }}</p>
+                    <div x-show="!editing" class="flex items-center gap-3">
+                        <p class="text-sm font-medium text-gray-800">{{ $application->shirt_size }}</p>
+                        <button type="button" x-ref="open" @click="editing = true; $nextTick(() => $refs.size.focus())" aria-label="Change shirt size"
+                            class="{{ $small }} border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Change</button>
+                    </div>
+                    <form method="POST" action="{{ route('admin.volunteer-applications.shirt-size', $application) }}" x-show="editing" style="display: none;"
+                        @keydown.escape="editing = false; $nextTick(() => $refs.open.focus())" class="flex flex-wrap items-center gap-2 mt-1">
+                        @csrf
+                        @method('PATCH')
+                        <select name="shirt_size" x-ref="size" aria-label="Shirt size" class="rounded-lg border border-gray-200 text-sm pl-3 pr-8 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            @foreach(config('volunteer.options.shirt_size') as $size)<option @selected($size === $application->shirt_size)>{{ $size }}</option>@endforeach
+                        </select>
+                        <button type="submit" class="{{ $small }} border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700">Save</button>
+                        <button type="button" @click="editing = false; $nextTick(() => $refs.open.focus())" class="{{ $small }} border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Cancel</button>
+                    </form>
                 </div>
                 @if($application->preferred_hours) {{-- only older forms asked this --}}
                 <div>

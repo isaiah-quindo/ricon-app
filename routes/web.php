@@ -287,6 +287,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::post('/{volunteerApplication}/decline', [AdminVolunteerApplicationController::class, 'sendDecline'])->name('sendDecline');
         Route::post('/{volunteerApplication}/decline/preview', [AdminVolunteerApplicationController::class, 'previewDecline'])->name('previewDecline');
         Route::post('/{volunteerApplication}/resend-email', [AdminVolunteerApplicationController::class, 'resendEmail'])->name('resendEmail');
+        Route::patch('/{volunteerApplication}/shirt-size', [AdminVolunteerApplicationController::class, 'updateShirtSize'])->name('shirt-size');
         Route::post('/{volunteerApplication}/reopen', [AdminVolunteerApplicationController::class, 'reopen'])->name('reopen');
     });
 

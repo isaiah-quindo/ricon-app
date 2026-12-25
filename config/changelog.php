@@ -24,7 +24,7 @@ return [
             ],
             'Runner accounts' => [
                 'Sign up to see all your race entries and their status in one dashboard.',
-                'Update your mobile number, shirt size and emergency contact until shortly before race day.',
+                'Update your mobile number and emergency contact until shortly before race day.',
                 'Register faster next time. The form can fill in runners you registered before.',
             ],
             'Volunteers' => [

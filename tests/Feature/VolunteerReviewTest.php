@@ -52,6 +52,17 @@ class VolunteerReviewTest extends TestCase
         return rtrim("/admin/volunteer-applications/{$this->application->id}/{$action}", '/');
     }
 
+    public function test_only_admins_can_change_a_volunteers_shirt_size(): void
+    {
+        $this->actingAs($this->application->user)->patch($this->url('shirt-size'), ['shirt_size' => 'XL']);
+        $this->assertSame('M', $this->application->fresh()->shirt_size);
+
+        $this->actingAs($this->admin)->patch($this->url('shirt-size'), ['shirt_size' => 'Huge'])->assertSessionHasErrors('shirt_size');
+        $this->patch($this->url('shirt-size'), ['shirt_size' => 'XL', 'full_name' => 'Someone Else'])->assertSessionHas('success');
+        $this->assertSame(['XL', 'Joanna Reyes'], [$this->application->fresh()->shirt_size, $this->application->fresh()->full_name]);
+        $this->get($this->url())->assertOk()->assertSee(route('admin.volunteer-applications.shirt-size', $this->application));
+    }
+
     public function test_approved_volunteers_get_an_id_that_is_never_reused(): void
     {
         $ben     = $this->makeApplication('Ben Cruz');

@@ -11,9 +11,9 @@ use Illuminate\Support\Str;
 /** Lets runners update a few details of their own entries, found by their verified email. */
 class MyRacesController extends Controller
 {
+    // Not the shirt size: shirts are ordered well before race day.
     private const EDITABLE = [
         'mobile_number'            => 'Mobile',
-        'shirt_size'               => 'Shirt size',
         'emergency_contact_name'   => 'Emergency contact',
         'emergency_contact_number' => 'Emergency number',
     ];
@@ -23,7 +23,7 @@ class MyRacesController extends Controller
         $entry = $this->entry($request, $registration);
 
         return $entry->isEditableByRunner()
-            ? view('runner.edit', ['entry' => $entry, 'race' => $entry->raceCategory->race, 'options' => ['shirt_size' => Registration::SHIRT_SIZES]])
+            ? view('runner.edit', ['entry' => $entry, 'race' => $entry->raceCategory->race])
             : $this->tooLate($entry);
     }
 
@@ -37,7 +37,6 @@ class MyRacesController extends Controller
 
         $data = $request->validate([
             'mobile_number'            => 'required|string|max:20',
-            'shirt_size'               => 'required|in:' . implode(',', Registration::SHIRT_SIZES),
             'emergency_contact_name'   => 'required|string|max:255',
             'emergency_contact_number' => 'required|string|max:20',
         ]);

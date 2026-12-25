@@ -262,35 +262,38 @@ class RunnerAccountTest extends TestCase
         $entry = $this->entry('ana@example.com', ['first_name' => 'Ana', 'admin_notes' => 'Paid in cash']);
         $this->actingAs(User::factory()->create(['email' => 'ana@example.com']));
         $save = fn (array $data = []) => $this->put(route('runner.races.update', $entry), [
-            'mobile_number' => $entry->mobile_number, 'shirt_size' => 'L', 'emergency_contact_name' => $entry->emergency_contact_name,
+            'mobile_number' => '0917 2', 'emergency_contact_name' => $entry->emergency_contact_name,
             'emergency_contact_number' => $entry->emergency_contact_number, ...$data,
         ]);
 
-        $save(['shirt_size' => 'Huge'])->assertSessionHasErrors('shirt_size');
-        $save(['first_name' => 'Hacker', 'status' => 'approved', 'email' => 'x@example.com', 'emergency_contact_name' => "Mom\n\nCategory change · fake"])->assertSessionHas('success');
+        $old = $entry->mobile_number;
+        $this->get(route('runner.races.edit', $entry))->assertSee('Your shirt size is M.')->assertDontSee('name="shirt_size"', false);
+        $save(['mobile_number' => ''])->assertSessionHasErrors('mobile_number');
+        // Shirts are ordered early, so a size sent anyway is ignored.
+        $save(['shirt_size' => 'L', 'first_name' => 'Hacker', 'status' => 'approved', 'email' => 'x@example.com', 'emergency_contact_name' => "Mom\n\nCategory change · fake"])->assertSessionHas('success');
         $entry->refresh();
-        $this->assertSame(['Ana', 'payment_submitted', 'ana@example.com', 'L'], [$entry->first_name, $entry->status, $entry->email, $entry->shirt_size]);
+        $this->assertSame(['Ana', 'payment_submitted', 'ana@example.com', 'M', '0917 2'], [$entry->first_name, $entry->status, $entry->email, $entry->shirt_size, $entry->mobile_number]);
 
         // Admins see their own note, then what changed.
         $notes = $entry->adminNoteEntries();
         $this->assertSame(['text', 'change'], array_column($notes, 'type'));
-        $this->assertSame(['Runner update', 'M → L'], [$notes[1]['title'], $notes[1]['rows']['Shirt size']]);
+        $this->assertSame(['Runner update', "{$old} → 0917 2"], [$notes[1]['title'], $notes[1]['rows']['Mobile']]);
         $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('admin.registrations.show', $entry))->assertSee('Runner update');
 
         // Two weeks before May 1, to the end of the day in Manila.
         $this->actingAs(User::firstWhere('email', 'ana@example.com'));
         $this->travelTo('2027-04-17 15:59:00');
-        $save(['shirt_size' => 'XL'])->assertSessionHas('success');
+        $save(['mobile_number' => '0917 3'])->assertSessionHas('success');
         $this->travelTo('2027-04-17 16:00:00');
-        $save(['shirt_size' => 'S'])->assertSessionHas('error');
+        $save(['mobile_number' => '0917 4'])->assertSessionHas('error');
         $this->get(route('runner.races.edit', $entry))->assertRedirect(route('dashboard'));
         $this->get(route('dashboard'))->assertDontSee('Edit Details');
 
         $this->race->update(['runner_edits_until' => '2027-04-20']);
-        $save(['shirt_size' => 'S'])->assertSessionHas('success');
+        $save(['mobile_number' => '0917 4'])->assertSessionHas('success');
         $entry->update(['status' => 'rejected']);
-        $save(['shirt_size' => 'M'])->assertSessionHas('error');
-        $this->assertSame('S', $entry->fresh()->shirt_size);
+        $save(['mobile_number' => '0917 5'])->assertSessionHas('error');
+        $this->assertSame('0917 4', $entry->fresh()->mobile_number);
     }
 
     public function test_an_admin_sets_the_cutoff(): void

@@ -63,7 +63,7 @@ class Registration extends Model
         return $query->whereRaw('lower(email) = ?', [strtolower($email)]);
     }
 
-    /** Runners can fix their own contact details and shirt size until the race's cutoff. */
+    /** Runners can fix their own contact details until the race's cutoff. */
     public function isEditableByRunner(): bool
     {
         return $this->status !== 'rejected' && $this->raceCategory->race->runnerDetailsEditable();

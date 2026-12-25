@@ -64,7 +64,7 @@ $button = 'w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orang
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-9">
                 @include('volunteer.partials.text', ['name' => 'mobile_number', 'label' => 'Mobile Number', 'type' => 'tel', 'required' => true, 'min' => 7, 'max' => 50, 'autocomplete' => 'tel', 'value' => old('mobile_number', $person->mobile_number)])
                 @include('volunteer.partials.text', ['name' => 'city_province', 'label' => 'City / Province', 'required' => true, 'value' => old('city_province', $person->city_province)])
-                @include('volunteer.partials.select', ['name' => 'shirt_size', 'label' => 'Shirt Size', 'required' => true, 'value' => old('shirt_size', $person->shirt_size)])
+                @if($person->shirt_size)<p class="md:col-span-2 text-gray-600">Your shirt size is {{ $person->shirt_size }}. You can't change it here because we order shirts ahead of time.</p>@endif
             </div>
             <fieldset data-max="{{ $maxRoles }}">
                 <legend class="text-lg font-semibold text-gray-900">Roles you're interested in <span class="text-orange-700">*</span></legend>

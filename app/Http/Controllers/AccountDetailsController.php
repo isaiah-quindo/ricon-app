@@ -10,16 +10,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
-/** Everyone's password and, for volunteers, their photo, contact details, shirt size and roles. */
+/** Everyone's password and, for volunteers, their photo, contact details and roles. */
 class AccountDetailsController extends Controller
 {
     public function edit(Request $request)
     {
         return view('account', [
-            'user'    => $request->user(),
-            'person'  => $this->application($request)->first(),
-            'roles'   => VolunteerRole::active()->get(),
-            'options' => config('volunteer.options'),
+            'user'   => $request->user(),
+            'person' => $this->application($request)->first(),
+            'roles'  => VolunteerRole::active()->get(),
         ]);
     }
 

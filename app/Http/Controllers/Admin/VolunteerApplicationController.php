@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
 
 class VolunteerApplicationController extends Controller
 {
@@ -81,6 +82,14 @@ class VolunteerApplicationController extends Controller
         }
 
         return $this->emailDecision($volunteerApplication, "{$volunteerApplication->full_name}'s application is declined.");
+    }
+
+    /** Volunteers can't change this themselves, because shirts are ordered early. */
+    public function updateShirtSize(Request $request, VolunteerApplication $volunteerApplication): RedirectResponse
+    {
+        $volunteerApplication->update($request->validate(['shirt_size' => ['required', Rule::in(config('volunteer.options.shirt_size'))]]));
+
+        return back()->with('success', "{$volunteerApplication->full_name}'s shirt size is now {$volunteerApplication->shirt_size}.");
     }
 
     public function resendEmail(VolunteerApplication $volunteerApplication): RedirectResponse

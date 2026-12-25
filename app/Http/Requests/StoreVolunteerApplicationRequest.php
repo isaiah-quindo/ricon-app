@@ -33,6 +33,7 @@ class StoreVolunteerApplicationRequest extends FormRequest
         ];
 
         return $account + self::detailRules() + [
+            'shirt_size'                  => ['required', Rule::in(config('volunteer.options.shirt_size'))],
             'running_experience'          => ['required', 'array', 'min:1'],
             'running_experience.*'        => [$this->option('running_experience')],
             'years_running'               => ['required', $this->option('years_running')],
@@ -55,13 +56,12 @@ class StoreVolunteerApplicationRequest extends FormRequest
         ];
     }
 
-    /** The answers a volunteer can change later on their own page. */
+    /** The answers a volunteer can change later on their own page. Not the shirt size, since shirts are ordered early. */
     public static function detailRules(): array
     {
         return [
             'mobile_number'     => ['required', 'string', 'min:7', 'max:50'],
             'city_province'     => ['required', 'string', 'max:255'],
-            'shirt_size'        => ['required', Rule::in(config('volunteer.options.shirt_size'))],
             'preferred_roles'   => ['required', 'array', 'min:1', 'max:' . config('volunteer.max_preferred_roles')],
             'preferred_roles.*' => ['uuid', 'distinct', Rule::exists('volunteer_roles', 'id')->where('is_active', true)],
         ];

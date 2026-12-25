@@ -354,22 +354,24 @@ class RaceVolunteerTest extends TestCase
     {
         $ana  = $this->person('Ana');
         $ben  = $this->person('Ben');
-        $data = ['mobile_number' => '09998887777', 'city_province' => 'Itogon', 'shirt_size' => 'XL', 'preferred_roles' => [$this->marshals->id]];
+        $data = ['mobile_number' => '09998887777', 'city_province' => 'Itogon', 'preferred_roles' => [$this->marshals->id]];
         $save = fn (array $changes = []) => $this->put(route('volunteer.details.update'), [...$data, ...$changes]);
         $this->actingAs($ana->user);
 
-        $this->get(route('account.edit'))->assertOk()->assertSee('ana@example.com')->assertSee('09171234567')->assertDontSee('maxlength="3"', false);
-        $save(['shirt_size' => 'Huge'])->assertSessionHasErrors('shirt_size');
+        $this->get(route('account.edit'))->assertOk()->assertSee('ana@example.com')->assertSee('09171234567')
+            ->assertSee('Your shirt size is M.')->assertDontSee('name="shirt_size"', false)->assertDontSee('maxlength="3"', false);
+        $save(['mobile_number' => ''])->assertSessionHasErrors('mobile_number');
         $save(['preferred_roles' => VolunteerRole::limit(4)->pluck('id')->all()])->assertSessionHasErrors('preferred_roles');
-        $save(['full_name' => 'Someone Else', 'status' => 'declined'])->assertRedirect(route('dashboard'))->assertSessionHas('success');
+        // Shirts are ordered early, so a size sent anyway is ignored.
+        $save(['shirt_size' => 'XL', 'full_name' => 'Someone Else', 'status' => 'declined'])->assertRedirect(route('dashboard'))->assertSessionHas('success');
 
         $ana->refresh();
-        $this->assertSame(['Ana', 'Itogon', 'XL', 'approved', ['Course Marshal']], [$ana->full_name, $ana->city_province, $ana->shirt_size, $ana->status->value, $ana->roleNames()]);
+        $this->assertSame(['Ana', 'Itogon', 'M', 'approved', ['Course Marshal']], [$ana->full_name, $ana->city_province, $ana->shirt_size, $ana->status->value, $ana->roleNames()]);
         $this->assertSame('Baguio City', $ben->fresh()->city_province);
 
         // Everyone else only gets their password there.
         foreach ([$this->person('Declined', 'declined')->user, $this->admin] as $user) {
-            $this->actingAs($user)->get(route('account.edit'))->assertOk()->assertSee('Change password')->assertDontSee('Shirt Size')->assertDontSee('Your photo');
+            $this->actingAs($user)->get(route('account.edit'))->assertOk()->assertSee('Change password')->assertDontSee('shirt size')->assertDontSee('Your photo');
             $save()->assertNotFound();
         }
     }

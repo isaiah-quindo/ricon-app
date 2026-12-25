@@ -21,13 +21,13 @@
             @method('PUT')
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 @include('volunteer.partials.text', ['name' => 'mobile_number', 'label' => 'Mobile Number', 'type' => 'tel', 'required' => true, 'max' => 20, 'autocomplete' => 'tel', 'value' => old('mobile_number', $entry->mobile_number)])
-                @include('volunteer.partials.select', ['name' => 'shirt_size', 'label' => 'Shirt Size', 'required' => true, 'value' => old('shirt_size', $entry->shirt_size)])
                 @include('volunteer.partials.text', ['name' => 'emergency_contact_name', 'label' => 'Emergency Contact Name', 'required' => true, 'value' => old('emergency_contact_name', $entry->emergency_contact_name)])
                 @include('volunteer.partials.text', ['name' => 'emergency_contact_number', 'label' => 'Emergency Contact Number', 'type' => 'tel', 'required' => true, 'max' => 20, 'value' => old('emergency_contact_number', $entry->emergency_contact_number)])
             </div>
             <button type="submit" class="w-full sm:w-auto mt-8 py-3 px-6 text-lg font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors">Save Details</button>
         </form>
-        <p class="text-gray-600 mt-6">To change your name, birthdate, email or category, write to <a href="mailto:{{ $race->contact_email }}" class="text-orange-700 font-semibold hover:underline [overflow-wrap:anywhere]">{{ $race->contact_email }}</a>.</p>
+        @if($entry->shirt_size)<p class="text-gray-600 mt-6">Your shirt size is {{ $entry->shirt_size }}. You can't change it here because we order shirts ahead of time.</p>@endif
+        <p class="text-gray-600 mt-3">To change your name, birthdate, email or category, write to <a href="mailto:{{ $race->contact_email }}" class="text-orange-700 font-semibold hover:underline [overflow-wrap:anywhere]">{{ $race->contact_email }}</a>.</p>
     </div>
 </section>
 @include('volunteer.partials.styles')
